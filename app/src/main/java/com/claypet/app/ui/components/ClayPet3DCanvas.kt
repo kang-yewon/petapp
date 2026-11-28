@@ -21,14 +21,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Renders the Minimalist Smooth Matte Clay 3D Pet (Dog, Cat, or Gecko)
- * matching the reference vinyl art toy aesthetic:
- * - Soft velvet-matte clay 3D shading (multi-stop radial & directional lighting, zero harsh specular on body)
- * - Small glossy dark bead eyes with tiny pinpoint specular highlights & odd-eye support
- * - Distinct species skeletal rigging & organic behaviors:
- *   * Dog: Bouncy 4-legged trot, floppy/pointed ear wiggle, stubby/long tail wag, head shake on tap, limp scruff dangle on hold
- *   * Cat: Smooth feline walk, paw-licking grooming animation, curved tail balance, elongated limp scruff dangle on hold
- *   * Gecko: S-curve lateral undulation reptile crawl, pink tongue flicking & eyeball-licking action, flat thermal basking on charging port
+ * Rich Sculpted 3D Clay Pet Renderer (#4: 꾸미는 사물들과 동물들이 단순 도형 같지 않도록 입체 디테일 강화)
+ * - Sculpted 3D muzzle snout, inner ear folds, chest fur puff, blushing cheeks, toe bean creases,
+ *   whiskers (Cat), dorsal crest scales & 4-toed adhesive toe pads (Gecko), collar buckle & metallic tag (Dog).
+ * - Multi-stop 3D clay shading with top-left key light, core clay tone, and subsurface rim shadow.
  */
 @Composable
 fun ClayPet3DCanvas(
@@ -42,9 +38,10 @@ fun ClayPet3DCanvas(
     isLowBatteryYawn: Boolean = false,
     isGhostMode: Boolean = false,
     carriedToyName: String? = null,
-    turntableAngleDeg: Float = 0f
+    turntableAngleDeg: Float = 0f,
+    facingDirection: Float = 1f // -1f left, +1f right
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "clay_pet_rig")
+    val infiniteTransition = rememberInfiniteTransition(label = "clay_pet_rig_v2")
 
     val phase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -52,27 +49,26 @@ fun ClayPet3DCanvas(
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when {
-                    isLowBatteryYawn -> 3200
-                    customization.personality == PetPersonality.ACTIVE -> 1150
-                    customization.personality == PetPersonality.CALM -> 2100
-                    else -> 1500
+                    isLowBatteryYawn -> 2600
+                    customization.personality == PetPersonality.ACTIVE -> 900
+                    customization.personality == PetPersonality.CALM -> 1650
+                    else -> 1200
                 },
                 easing = LinearEasing
             ),
             repeatMode = RepeatMode.Restart
         ),
-        label = "rig_phase"
+        label = "rig_phase_v2"
     )
 
-    // Natural eye blink & species idle cycle (cat grooming / gecko eyeball lick)
     val behaviorCycle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 100f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6400, easing = LinearEasing),
+            animation = tween(durationMillis = 5600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "behavior_cycle"
+        label = "behavior_cycle_v2"
     )
 
     val isBlinking = behaviorCycle in 45f..48.5f || behaviorCycle in 88f..91f || isChargingBasking
@@ -85,36 +81,27 @@ fun ClayPet3DCanvas(
         val cy = size.height / 2f
         val unit = size.minDimension / 100f
 
-        // Contact studio shadow on floor (shrinks when lifted by scruff)
+        // Rich soft studio contact shadow
         val shadowScale = if (isScruffDragged) 0.55f else 1f
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x363A2E25).copy(alpha = 0.22f * alphaMul),
+                    Color(0x4436281E).copy(alpha = 0.28f * alphaMul),
+                    Color(0x1836281E).copy(alpha = 0.10f * alphaMul),
                     Color.Transparent
                 ),
-                center = Offset(cx, cy + 36f * unit),
-                radius = 34f * unit * shadowScale
+                center = Offset(cx, cy + 37f * unit),
+                radius = 36f * unit * shadowScale
             ),
-            topLeft = Offset(cx - 32f * unit * shadowScale, cy + 28f * unit),
-            size = Size(64f * unit * shadowScale, 15f * unit * shadowScale)
+            topLeft = Offset(cx - 34f * unit * shadowScale, cy + 29f * unit),
+            size = Size(68f * unit * shadowScale, 16f * unit * shadowScale)
         )
 
-        // Ghost Mode translucent dashed ring indicator
-        if (isGhostMode) {
-            drawCircle(
-                color = Color(0xAAFFFFFF),
-                radius = 44f * unit,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.6f * unit)
-            )
-        }
-
-        // Turntable horizontal offset simulation
-        val turnShiftX = sin(Math.toRadians(turntableAngleDeg.toDouble())).toFloat() * 7f * unit
+        val turnShiftX = sin(Math.toRadians(turntableAngleDeg.toDouble())).toFloat() * 7f * unit +
+                (if (isWalking) facingDirection * 2.5f * unit else 0f)
 
         when (customization.species) {
-            PetSpecies.DOG -> drawMinimalClayDog(
+            PetSpecies.DOG -> drawSculptedClayDog(
                 cx = cx + turnShiftX,
                 cy = cy,
                 u = unit,
@@ -131,7 +118,7 @@ fun ClayPet3DCanvas(
                 alphaMul = alphaMul
             )
 
-            PetSpecies.CAT -> drawMinimalClayCat(
+            PetSpecies.CAT -> drawSculptedClayCat(
                 cx = cx + turnShiftX,
                 cy = cy,
                 u = unit,
@@ -149,7 +136,7 @@ fun ClayPet3DCanvas(
                 alphaMul = alphaMul
             )
 
-            PetSpecies.GECKO -> drawMinimalClayGecko(
+            PetSpecies.GECKO -> drawSculptedClayGecko(
                 cx = cx + turnShiftX,
                 cy = cy,
                 u = unit,
@@ -168,35 +155,18 @@ fun ClayPet3DCanvas(
             )
         }
 
-        // Tap / affection floating heart particles
+        // Affection Heart Particles on Tap
         if (isTappedReaction) {
-            val bounce = abs(sin(phase)) * 6f * unit
+            val bounce = abs(sin(phase)) * 7f * unit
             drawClayHeart(
-                center = Offset(cx + 26f * unit, cy - 28f * unit - bounce),
-                size = 8.5f * unit,
-                color = Color(0xFFFF8DA1).copy(alpha = alphaMul)
+                center = Offset(cx + 28f * unit, cy - 30f * unit - bounce),
+                size = 9f * unit,
+                color = Color(0xFFFF7A95).copy(alpha = alphaMul)
             )
             drawClayHeart(
-                center = Offset(cx - 25f * unit, cy - 22f * unit - bounce * 0.7f),
-                size = 6.5f * unit,
-                color = Color(0xFFFFB3C1).copy(alpha = alphaMul)
-            )
-        }
-
-        // Music notes when music is playing
-        if (isMusicSwaying) {
-            val noteOffset = sin(phase) * 4f * unit
-            drawCircle(
-                color = Color(0xFFF3A852).copy(alpha = alphaMul),
-                radius = 3.2f * unit,
-                center = Offset(cx + 30f * unit, cy - 25f * unit + noteOffset)
-            )
-            drawLine(
-                color = Color(0xFFF3A852).copy(alpha = alphaMul),
-                start = Offset(cx + 32.5f * unit, cy - 25f * unit + noteOffset),
-                end = Offset(cx + 32.5f * unit, cy - 35f * unit + noteOffset),
-                strokeWidth = 1.8f * unit,
-                cap = StrokeCap.Round
+                center = Offset(cx - 26f * unit, cy - 24f * unit - bounce * 0.7f),
+                size = 7f * unit,
+                color = Color(0xFFFFA5B8).copy(alpha = alphaMul)
             )
         }
     }
@@ -205,38 +175,40 @@ fun ClayPet3DCanvas(
 private fun abs(v: Float): Float = if (v < 0f) -v else v
 
 /**
- * Helper to create a smooth velvet-matte clay 3D radial brush (bright warm top-left highlight, soft clay core, warm ambient shadow).
+ * Multi-stop 3D clay shader with warm key highlight, velvet core, and ambient rim occlusion.
  */
-private fun matteClayBrush(
+private fun sculptedClayBrush(
     baseColor: Color,
     center: Offset,
     radius: Float,
     alphaMul: Float = 1f
 ): Brush {
     val highlight = Color(
-        red = (baseColor.red + 0.08f).coerceAtMost(1f),
-        green = (baseColor.green + 0.07f).coerceAtMost(1f),
-        blue = (baseColor.blue + 0.05f).coerceAtMost(1f),
+        red = (baseColor.red + 0.11f).coerceAtMost(1f),
+        green = (baseColor.green + 0.09f).coerceAtMost(1f),
+        blue = (baseColor.blue + 0.07f).coerceAtMost(1f),
         alpha = baseColor.alpha * alphaMul
     )
     val core = baseColor.copy(alpha = baseColor.alpha * alphaMul)
-    val shadow = Color(
-        red = (baseColor.red * 0.84f).coerceIn(0f, 1f),
-        green = (baseColor.green * 0.81f).coerceIn(0f, 1f),
-        blue = (baseColor.blue * 0.78f).coerceIn(0f, 1f),
+    val deepShadow = Color(
+        red = (baseColor.red * 0.78f).coerceIn(0f, 1f),
+        green = (baseColor.green * 0.74f).coerceIn(0f, 1f),
+        blue = (baseColor.blue * 0.70f).coerceIn(0f, 1f),
         alpha = baseColor.alpha * alphaMul
     )
     return Brush.radialGradient(
-        colors = listOf(highlight, core, shadow),
-        center = Offset(center.x - radius * 0.28f, center.y - radius * 0.28f),
-        radius = radius * 1.35f
+        colors = listOf(highlight, core, deepShadow),
+        center = Offset(center.x - radius * 0.32f, center.y - radius * 0.32f),
+        radius = radius * 1.32f
     )
 }
 
 /**
- * 1. DOG RIG: Reference creamy matte white puppy with warm yellow floppy ears, yellow collar & silver tag, small glossy dark bead eyes.
+ * 1. DETAILED SCULPTED CLAY DOG:
+ * Includes sculpted 3D muzzle snout, brow pads, blush cheeks, chest fluff, collar buckle + metallic tag with ring,
+ * individual paw pads with toe creases, and realistic floppy/pointed/folded ears with inner ear shading.
  */
-private fun DrawScope.drawMinimalClayDog(
+private fun DrawScope.drawSculptedClayDog(
     cx: Float,
     cy: Float,
     u: Float,
@@ -252,235 +224,379 @@ private fun DrawScope.drawMinimalClayDog(
     carriedToyName: String?,
     alphaMul: Float
 ) {
-    val creamWhite = Color(0xFFFFFCF5)
+    val creamWhite = Color(0xFFFFFAF0)
+    val warmCreamBelly = Color(0xFFF7EBD9)
+    val darkOutline = Color(0x284A3828).copy(alpha = 0.18f * alphaMul)
+
     val bodyBob = when {
         isScruffDragged -> sin(phase) * 1.8f * u
-        isWalking -> abs(sin(phase * 2f)) * -3.2f * u
-        isMusicSwaying -> sin(phase) * 2.2f * u
-        else -> sin(phase) * 1.1f * u
+        isWalking -> abs(sin(phase * 2f)) * -4.2f * u
+        isMusicSwaying -> sin(phase) * 2.5f * u
+        else -> sin(phase) * 1.2f * u
     }
-    val scruffStretchY = if (isScruffDragged) 7.5f * u else if (isChargingBasking) -4f * u else 0f
+    val scruffStretchY = if (isScruffDragged) 8.5f * u else if (isChargingBasking) -4f * u else 0f
     val headTiltDeg = when {
-        isTappedReaction -> sin(phase * 3f) * 14f
-        isMusicSwaying -> sin(phase * 2f) * 9f
+        isTappedReaction -> sin(phase * 3f) * 15f
+        isMusicSwaying -> sin(phase * 2f) * 10f
         isScruffDragged -> sin(phase) * 4f
-        else -> sin(phase * 0.5f) * 2.5f
+        else -> sin(phase * 0.5f) * 3f
     }
 
-    // Scruff pinch indicator at top when held & dragged
+    // Scruff pinch fold when held
     if (isScruffDragged) {
         drawOval(
-            brush = matteClayBrush(creamWhite, Offset(cx, cy - 32f * u), 8f * u, alphaMul),
-            topLeft = Offset(cx - 7f * u, cy - 36f * u),
-            size = Size(14f * u, 11f * u)
+            brush = sculptedClayBrush(creamWhite, Offset(cx, cy - 33f * u), 9f * u, alphaMul),
+            topLeft = Offset(cx - 7.5f * u, cy - 37f * u),
+            size = Size(15f * u, 11f * u)
         )
     }
 
-    // Tail (wags fast on tap or walk)
-    val tailWag = sin(phase * (if (isTappedReaction || isWalking) 4f else 2f)) * 18f
-    val tailLen = if (customization.tailShape == TailShape.LONG) 18f * u else 11f * u
-    rotate(degrees = tailWag, pivot = Offset(cx + 16f * u, cy + 12f * u + bodyBob)) {
-        drawRoundRect(
-            brush = matteClayBrush(accentColor, Offset(cx + 22f * u, cy + 8f * u + bodyBob), 10f * u, alphaMul),
-            topLeft = Offset(cx + 14f * u, cy + 4f * u + bodyBob),
-            size = Size(tailLen, 7.5f * u),
-            cornerRadius = CornerRadius(4f * u, 4f * u)
+    // Sculpted Curved Clay Tail with tip shading
+    val tailWag = sin(phase * (if (isTappedReaction || isWalking) 4.5f else 2f)) * 22f
+    val tailLen = if (customization.tailShape == TailShape.LONG) 20f * u else 12.5f * u
+    rotate(degrees = tailWag, pivot = Offset(cx + 15f * u, cy + 12f * u + bodyBob)) {
+        val tailPath = Path().apply {
+            moveTo(cx + 14f * u, cy + 13f * u + bodyBob)
+            quadraticBezierTo(
+                cx + 18f * u + tailLen * 0.6f, cy + 2f * u + bodyBob,
+                cx + 14f * u + tailLen, cy - 3f * u + bodyBob
+            )
+        }
+        drawPath(
+            path = tailPath,
+            brush = sculptedClayBrush(accentColor, Offset(cx + 22f * u, cy + 4f * u + bodyBob), 14f * u, alphaMul),
+            style = Stroke(width = 7.8f * u, cap = StrokeCap.Round)
+        )
+        // White tail tip
+        drawCircle(
+            brush = sculptedClayBrush(creamWhite, Offset(cx + 14f * u + tailLen, cy - 3f * u + bodyBob), 4.5f * u, alphaMul),
+            radius = 3.6f * u,
+            center = Offset(cx + 14f * u + tailLen, cy - 3f * u + bodyBob)
         )
     }
 
-    // Rounded matte clay torso (elongates downward when lifted by scruff)
-    val bodyTop = cy + 1f * u + bodyBob
-    val bodyHeight = 27f * u + scruffStretchY
-    drawRoundRect(
-        brush = matteClayBrush(creamWhite, Offset(cx, bodyTop + bodyHeight / 2f), 24f * u, alphaMul),
-        topLeft = Offset(cx - 19f * u, bodyTop),
-        size = Size(38f * u, bodyHeight),
-        cornerRadius = CornerRadius(18f * u, 18f * u)
+    // Hind Legs with sculpted haunches & paw toes
+    val legSwing = if (isWalking) sin(phase * 2f) * 5.8f * u else if (isScruffDragged) sin(phase * 2f) * 1.8f * u else 0f
+    val legDrop = if (isScruffDragged) 7.5f * u else 0f
+
+    drawSculptedPawLeg(
+        x = cx - 14.5f * u,
+        y = cy + 18f * u + bodyBob + legDrop - legSwing,
+        w = 10f * u,
+        h = 15f * u,
+        color = warmCreamBelly,
+        u = u,
+        alphaMul = alphaMul
+    )
+    drawSculptedPawLeg(
+        x = cx + 4.5f * u,
+        y = cy + 18f * u + bodyBob + legDrop + legSwing,
+        w = 10f * u,
+        h = 15f * u,
+        color = warmCreamBelly,
+        u = u,
+        alphaMul = alphaMul
     )
 
-    // Custom brushed spots on torso
+    // Sculpted Pear-shaped 3D Torso + Soft Belly Patch
+    val bodyTop = cy + 0.5f * u + bodyBob
+    val bodyHeight = 27.5f * u + scruffStretchY
+    drawRoundRect(
+        brush = sculptedClayBrush(creamWhite, Offset(cx, bodyTop + bodyHeight / 2f), 25f * u, alphaMul),
+        topLeft = Offset(cx - 19.5f * u, bodyTop),
+        size = Size(39f * u, bodyHeight),
+        cornerRadius = CornerRadius(19f * u, 19f * u)
+    )
+    drawRoundRect(
+        color = darkOutline,
+        topLeft = Offset(cx - 19.5f * u, bodyTop),
+        size = Size(39f * u, bodyHeight),
+        cornerRadius = CornerRadius(19f * u, 19f * u),
+        style = Stroke(width = 0.9f * u)
+    )
+
+    // Sculpted Chest/Belly Fur Puff Volume
+    drawOval(
+        brush = sculptedClayBrush(warmCreamBelly, Offset(cx, bodyTop + 13f * u), 14f * u, alphaMul),
+        topLeft = Offset(cx - 11.5f * u, bodyTop + 5f * u),
+        size = Size(23f * u, 17f * u)
+    )
+
+    // Custom Spot Patterns on Body
     if (customization.spotPatternCount >= 1) {
-        drawCircle(
-            brush = matteClayBrush(accentColor, Offset(cx + 8f * u, bodyTop + 13f * u), 7f * u, alphaMul),
-            radius = 6.2f * u,
-            center = Offset(cx + 8f * u, bodyTop + 13f * u)
+        drawOval(
+            brush = sculptedClayBrush(accentColor, Offset(cx + 9f * u, bodyTop + 12f * u), 8f * u, alphaMul),
+            topLeft = Offset(cx + 3f * u, bodyTop + 7f * u),
+            size = Size(12.5f * u, 10.5f * u)
         )
     }
     if (customization.spotPatternCount >= 2) {
-        drawCircle(
-            brush = matteClayBrush(accentColor, Offset(cx - 9f * u, bodyTop + 16f * u), 5f * u, alphaMul),
-            radius = 4.6f * u,
-            center = Offset(cx - 9f * u, bodyTop + 16f * u)
+        drawOval(
+            brush = sculptedClayBrush(accentColor, Offset(cx - 10f * u, bodyTop + 15f * u), 7f * u, alphaMul),
+            topLeft = Offset(cx - 15f * u, bodyTop + 11f * u),
+            size = Size(10f * u, 8.5f * u)
         )
     }
 
-    // 4 Stubby rounded clay legs (dangle limp downward when scruff-dragged, trot when walking)
-    val legSwing = if (isWalking) sin(phase * 2f) * 4.5f * u else if (isScruffDragged) sin(phase * 2f) * 1.5f * u else 0f
-    val legDrop = if (isScruffDragged) 7f * u else 0f
-    // Back legs
-    drawRoundRect(
-        brush = matteClayBrush(creamWhite, Offset(cx - 14f * u, cy + 24f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx - 17.5f * u, cy + 20f * u + bodyBob + legDrop - legSwing),
-        size = Size(9f * u, 13f * u),
-        cornerRadius = CornerRadius(4.5f * u, 4.5f * u)
+    // Front Legs with sculpted paws & toe creases
+    drawSculptedPawLeg(
+        x = cx - 12f * u,
+        y = cy + 20.5f * u + bodyBob + legDrop + legSwing,
+        w = 9.5f * u,
+        h = 15f * u,
+        color = creamWhite,
+        u = u,
+        alphaMul = alphaMul
     )
-    drawRoundRect(
-        brush = matteClayBrush(creamWhite, Offset(cx + 14f * u, cy + 24f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx + 8.5f * u, cy + 20f * u + bodyBob + legDrop + legSwing),
-        size = Size(9f * u, 13f * u),
-        cornerRadius = CornerRadius(4.5f * u, 4.5f * u)
-    )
-    // Front legs
-    drawRoundRect(
-        brush = matteClayBrush(creamWhite, Offset(cx - 8f * u, cy + 25f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx - 11.5f * u, cy + 21f * u + bodyBob + legDrop + legSwing),
-        size = Size(8.8f * u, 13.5f * u),
-        cornerRadius = CornerRadius(4.5f * u, 4.5f * u)
-    )
-    drawRoundRect(
-        brush = matteClayBrush(creamWhite, Offset(cx + 8f * u, cy + 25f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx + 2.7f * u, cy + 21f * u + bodyBob + legDrop - legSwing),
-        size = Size(8.8f * u, 13.5f * u),
-        cornerRadius = CornerRadius(4.5f * u, 4.5f * u)
+    drawSculptedPawLeg(
+        x = cx + 2.5f * u,
+        y = cy + 20.5f * u + bodyBob + legDrop - legSwing,
+        w = 9.5f * u,
+        h = 15f * u,
+        color = creamWhite,
+        u = u,
+        alphaMul = alphaMul
     )
 
-    // Yellow Collar & Silver Tag (exact detail from reference puppy image)
-    val collarY = cy + 2.5f * u + bodyBob
+    // Detailed Collar with Stitch Line, Ring & Metallic Bell/Tag
+    val collarY = cy + 2.2f * u + bodyBob
     drawRoundRect(
-        brush = matteClayBrush(accentColor, Offset(cx, collarY), 16f * u, alphaMul),
-        topLeft = Offset(cx - 16f * u, collarY),
-        size = Size(32f * u, 5.5f * u),
-        cornerRadius = CornerRadius(3f * u, 3f * u)
+        brush = sculptedClayBrush(accentColor, Offset(cx, collarY), 18f * u, alphaMul),
+        topLeft = Offset(cx - 16.5f * u, collarY),
+        size = Size(33f * u, 5.8f * u),
+        cornerRadius = CornerRadius(3.2f * u, 3.2f * u)
+    )
+    // Collar D-ring & shiny silver medal tag
+    drawCircle(
+        color = Color(0xFFB4BEC6).copy(alpha = alphaMul),
+        radius = 2.0f * u,
+        center = Offset(cx, collarY + 5.2f * u),
+        style = Stroke(width = 1.1f * u)
     )
     drawCircle(
-        brush = matteClayBrush(Color(0xFFD5DDE3), Offset(cx, collarY + 6.5f * u), 4f * u, alphaMul),
-        radius = 3.6f * u,
-        center = Offset(cx, collarY + 6.5f * u)
+        brush = sculptedClayBrush(Color(0xFFE3EBF0), Offset(cx, collarY + 8.2f * u), 4.8f * u, alphaMul),
+        radius = 4.0f * u,
+        center = Offset(cx, collarY + 8.2f * u)
+    )
+    drawCircle(
+        color = Color(0xFF9AA6B0).copy(alpha = alphaMul),
+        radius = 4.0f * u,
+        center = Offset(cx, collarY + 8.2f * u),
+        style = Stroke(width = 0.8f * u)
     )
 
-    // Head group with head tilt & ear movement
-    val headCy = cy - 11f * u + bodyBob
+    // Detailed Head with Cheek Jowls, 3D Muzzle Snout, Eyebrows & Ears
+    val headCy = cy - 11.5f * u + bodyBob
     rotate(degrees = headTiltDeg, pivot = Offset(cx, headCy)) {
-        val earWiggle = sin(phase * 2f) * 5f
-        // Ears (Floppy vs Pointed vs Folded)
+        val earWiggle = sin(phase * 2f) * 5.5f
+
+        // Detailed Ears with Inner Ear Recess
         when (customization.earShape) {
             EarShape.FLOPPY -> {
-                rotate(degrees = 12f + earWiggle, pivot = Offset(cx - 18f * u, headCy - 8f * u)) {
+                rotate(degrees = 14f + earWiggle, pivot = Offset(cx - 18f * u, headCy - 8f * u)) {
                     drawRoundRect(
-                        brush = matteClayBrush(accentColor, Offset(cx - 24f * u, headCy + 2f * u), 14f * u, alphaMul),
-                        topLeft = Offset(cx - 29f * u, headCy - 10f * u),
-                        size = Size(12.5f * u, 24f * u),
-                        cornerRadius = CornerRadius(6.5f * u, 6.5f * u)
+                        brush = sculptedClayBrush(accentColor, Offset(cx - 24f * u, headCy + 2f * u), 15f * u, alphaMul),
+                        topLeft = Offset(cx - 30.5f * u, headCy - 10f * u),
+                        size = Size(13.5f * u, 25.5f * u),
+                        cornerRadius = CornerRadius(7.5f * u, 7.5f * u)
+                    )
+                    // Inner ear fold crease
+                    drawRoundRect(
+                        color = Color(0x28543418).copy(alpha = 0.22f * alphaMul),
+                        topLeft = Offset(cx - 27f * u, headCy - 5f * u),
+                        size = Size(6.5f * u, 16f * u),
+                        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
                     )
                 }
-                rotate(degrees = -12f - earWiggle, pivot = Offset(cx + 18f * u, headCy - 8f * u)) {
+                rotate(degrees = -14f - earWiggle, pivot = Offset(cx + 18f * u, headCy - 8f * u)) {
                     drawRoundRect(
-                        brush = matteClayBrush(accentColor, Offset(cx + 24f * u, headCy + 2f * u), 14f * u, alphaMul),
-                        topLeft = Offset(cx + 16.5f * u, headCy - 10f * u),
-                        size = Size(12.5f * u, 24f * u),
-                        cornerRadius = CornerRadius(6.5f * u, 6.5f * u)
+                        brush = sculptedClayBrush(accentColor, Offset(cx + 24f * u, headCy + 2f * u), 15f * u, alphaMul),
+                        topLeft = Offset(cx + 17f * u, headCy - 10f * u),
+                        size = Size(13.5f * u, 25.5f * u),
+                        cornerRadius = CornerRadius(7.5f * u, 7.5f * u)
+                    )
+                    drawRoundRect(
+                        color = Color(0x28543418).copy(alpha = 0.22f * alphaMul),
+                        topLeft = Offset(cx + 20.5f * u, headCy - 5f * u),
+                        size = Size(6.5f * u, 16f * u),
+                        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
                     )
                 }
             }
             EarShape.POINTED -> {
-                drawRoundRect(
-                    brush = matteClayBrush(accentColor, Offset(cx - 16f * u, headCy - 18f * u), 10f * u, alphaMul),
-                    topLeft = Offset(cx - 21f * u, headCy - 26f * u),
-                    size = Size(11f * u, 16f * u),
-                    cornerRadius = CornerRadius(5f * u, 5f * u)
+                val leftEar = Path().apply {
+                    moveTo(cx - 20f * u, headCy - 8f * u)
+                    quadraticBezierTo(cx - 24f * u, headCy - 29f * u, cx - 14f * u, headCy - 28f * u)
+                    quadraticBezierTo(cx - 7f * u, headCy - 21f * u, cx - 7f * u, headCy - 13f * u)
+                    close()
+                }
+                val rightEar = Path().apply {
+                    moveTo(cx + 20f * u, headCy - 8f * u)
+                    quadraticBezierTo(cx + 24f * u, headCy - 29f * u, cx + 14f * u, headCy - 28f * u)
+                    quadraticBezierTo(cx + 7f * u, headCy - 21f * u, cx + 7f * u, headCy - 13f * u)
+                    close()
+                }
+                drawPath(leftEar, brush = sculptedClayBrush(accentColor, Offset(cx - 15f * u, headCy - 19f * u), 14f * u, alphaMul))
+                drawPath(rightEar, brush = sculptedClayBrush(accentColor, Offset(cx + 15f * u, headCy - 19f * u), 14f * u, alphaMul))
+                // Pink inner ear cushions
+                drawOval(
+                    color = Color(0xFFF2B5AA).copy(alpha = 0.75f * alphaMul),
+                    topLeft = Offset(cx - 18f * u, headCy - 22f * u),
+                    size = Size(6.5f * u, 10f * u)
                 )
-                drawRoundRect(
-                    brush = matteClayBrush(accentColor, Offset(cx + 16f * u, headCy - 18f * u), 10f * u, alphaMul),
-                    topLeft = Offset(cx + 10f * u, headCy - 26f * u),
-                    size = Size(11f * u, 16f * u),
-                    cornerRadius = CornerRadius(5f * u, 5f * u)
+                drawOval(
+                    color = Color(0xFFF2B5AA).copy(alpha = 0.75f * alphaMul),
+                    topLeft = Offset(cx + 11.5f * u, headCy - 22f * u),
+                    size = Size(6.5f * u, 10f * u)
                 )
             }
             EarShape.FOLDED -> {
                 drawRoundRect(
-                    brush = matteClayBrush(accentColor, Offset(cx - 19f * u, headCy - 11f * u), 9f * u, alphaMul),
-                    topLeft = Offset(cx - 25f * u, headCy - 15f * u),
-                    size = Size(12f * u, 11f * u),
-                    cornerRadius = CornerRadius(5.5f * u, 5.5f * u)
+                    brush = sculptedClayBrush(accentColor, Offset(cx - 19f * u, headCy - 12f * u), 10f * u, alphaMul),
+                    topLeft = Offset(cx - 26f * u, headCy - 16f * u),
+                    size = Size(13f * u, 11.5f * u),
+                    cornerRadius = CornerRadius(6f * u, 6f * u)
                 )
                 drawRoundRect(
-                    brush = matteClayBrush(accentColor, Offset(cx + 19f * u, headCy - 11f * u), 9f * u, alphaMul),
-                    topLeft = Offset(cx + 13f * u, headCy - 15f * u),
-                    size = Size(12f * u, 11f * u),
-                    cornerRadius = CornerRadius(5.5f * u, 5.5f * u)
+                    brush = sculptedClayBrush(accentColor, Offset(cx + 19f * u, headCy - 12f * u), 10f * u, alphaMul),
+                    topLeft = Offset(cx + 13f * u, headCy - 16f * u),
+                    size = Size(13f * u, 11.5f * u),
+                    cornerRadius = CornerRadius(6f * u, 6f * u)
                 )
             }
         }
 
-        // Smooth rounded matte clay head volume
+        // Main Cranium + Chubby Cheek Pouches (Peanut/Pear 3D head silhouette)
         drawRoundRect(
-            brush = matteClayBrush(creamWhite, Offset(cx, headCy), 24f * u, alphaMul),
-            topLeft = Offset(cx - 21.5f * u, headCy - 17f * u),
-            size = Size(43f * u, 33f * u),
-            cornerRadius = CornerRadius(17.5f * u, 17.5f * u)
+            brush = sculptedClayBrush(creamWhite, Offset(cx, headCy - 2f * u), 24f * u, alphaMul),
+            topLeft = Offset(cx - 21f * u, headCy - 17.5f * u),
+            size = Size(42f * u, 31f * u),
+            cornerRadius = CornerRadius(17f * u, 17f * u)
+        )
+        // Lower chubby cheek jowls
+        drawRoundRect(
+            brush = sculptedClayBrush(creamWhite, Offset(cx, headCy + 5f * u), 25f * u, alphaMul),
+            topLeft = Offset(cx - 23.5f * u, headCy - 4f * u),
+            size = Size(47f * u, 21f * u),
+            cornerRadius = CornerRadius(12f * u, 12f * u)
         )
 
         if (customization.spotPatternCount >= 3) {
-            drawCircle(
-                brush = matteClayBrush(accentColor, Offset(cx - 9f * u, headCy - 4f * u), 7f * u, alphaMul),
-                radius = 5.8f * u,
-                center = Offset(cx - 9f * u, headCy - 4f * u)
+            drawOval(
+                brush = sculptedClayBrush(accentColor, Offset(cx - 10f * u, headCy - 4f * u), 8f * u, alphaMul),
+                topLeft = Offset(cx - 17.5f * u, headCy - 10f * u),
+                size = Size(14f * u, 13f * u)
             )
         }
 
-        // Small Glossy Dark Bead Eyes (with Odd-Eye support)
+        // Cute Shiba/Puppy Brow Bean Dots
+        drawOval(
+            brush = sculptedClayBrush(accentColor, Offset(cx - 8f * u, headCy - 8.5f * u), 3.5f * u, alphaMul),
+            topLeft = Offset(cx - 10.5f * u, headCy - 10f * u),
+            size = Size(5f * u, 3.2f * u)
+        )
+        drawOval(
+            brush = sculptedClayBrush(accentColor, Offset(cx + 8f * u, headCy - 8.5f * u), 3.5f * u, alphaMul),
+            topLeft = Offset(cx + 5.5f * u, headCy - 10f * u),
+            size = Size(5f * u, 3.2f * u)
+        )
+
+        // Soft Rosy Cheek Blushes
+        drawOval(
+            color = Color(0x4DFF8E8E).copy(alpha = 0.34f * alphaMul),
+            topLeft = Offset(cx - 19.5f * u, headCy + 2.5f * u),
+            size = Size(8f * u, 4.8f * u)
+        )
+        drawOval(
+            color = Color(0x4DFF8E8E).copy(alpha = 0.34f * alphaMul),
+            topLeft = Offset(cx + 11.5f * u, headCy + 2.5f * u),
+            size = Size(8f * u, 4.8f * u)
+        )
+
+        // Sculpted 3D Protruding Muzzle Snout Pad
+        drawOval(
+            brush = sculptedClayBrush(Color(0xFFFFFDF9), Offset(cx, headCy + 5.2f * u), 10f * u, alphaMul),
+            topLeft = Offset(cx - 9.5f * u, headCy + 0.5f * u),
+            size = Size(19f * u, 11.5f * u)
+        )
+
+        // Glossy Dark Bead Eyes with Odd-Eye & Double Specular Highlights
         val leftEyeColor = Color(customization.leftEyeColorHex).copy(alpha = alphaMul)
         val rightEyeColor = (if (customization.isOddEye) Color(customization.rightEyeColorHex) else Color(customization.leftEyeColorHex)).copy(alpha = alphaMul)
-        drawGlossyBeadEyes(
+        drawDetailedBeadEyes(
             cx = cx,
-            eyeY = headCy - 2f * u,
-            eyeSpacing = 9.2f * u,
-            eyeRadius = 2.6f * u,
+            eyeY = headCy - 2.2f * u,
+            eyeSpacing = 10f * u,
+            eyeRadius = 2.9f * u,
             leftColor = leftEyeColor,
             rightColor = rightEyeColor,
             isBlinking = isBlinking,
             u = u
         )
 
-        // Small glossy dark brown/black rounded nose & subtle mouth line
-        drawOval(
-            color = Color(0xFF2B221E).copy(alpha = alphaMul),
-            topLeft = Offset(cx - 3.3f * u, headCy + 3.2f * u),
-            size = Size(6.6f * u, 4.6f * u)
+        // Sculpted Button Nose + W-mouth smile + happy pink tongue tip
+        drawRoundRect(
+            brush = sculptedClayBrush(Color(0xFF2B211D), Offset(cx, headCy + 3.5f * u), 4.5f * u, alphaMul),
+            topLeft = Offset(cx - 3.8f * u, headCy + 1.8f * u),
+            size = Size(7.6f * u, 5.2f * u),
+            cornerRadius = CornerRadius(2.6f * u, 2.6f * u)
         )
         drawCircle(
-            color = Color.White.copy(alpha = 0.7f * alphaMul),
-            radius = 0.9f * u,
-            center = Offset(cx - 1.2f * u, headCy + 4.4f * u)
+            color = Color.White.copy(alpha = 0.78f * alphaMul),
+            radius = 1.0f * u,
+            center = Offset(cx - 1.4f * u, headCy + 3.2f * u)
         )
+        // Philtrum & W-smile mouth curve
+        val mouthPath = Path().apply {
+            moveTo(cx, headCy + 6.8f * u)
+            lineTo(cx, headCy + 8.8f * u)
+            moveTo(cx - 4.5f * u, headCy + 8.5f * u)
+            quadraticBezierTo(cx - 2.2f * u, headCy + 10.6f * u, cx, headCy + 8.8f * u)
+            quadraticBezierTo(cx + 2.2f * u, headCy + 10.6f * u, cx + 4.5f * u, headCy + 8.5f * u)
+        }
+        drawPath(
+            path = mouthPath,
+            color = Color(0xFF4A3830).copy(alpha = 0.85f * alphaMul),
+            style = Stroke(width = 1.15f * u, cap = StrokeCap.Round)
+        )
+        // Cute pink tongue peeking out when happy/tapped
+        if (isTappedReaction || isWalking) {
+            drawRoundRect(
+                brush = sculptedClayBrush(Color(0xFFFF889E), Offset(cx, headCy + 10.2f * u), 4f * u, alphaMul),
+                topLeft = Offset(cx - 2.4f * u, headCy + 9.0f * u),
+                size = Size(4.8f * u, 4.2f * u),
+                cornerRadius = CornerRadius(2.4f * u, 2.4f * u)
+            )
+        }
 
-        // Occasional Mini-Room Toy carried in mouth (Chew Bone & Mini Pastel Ball)
+        // Occasional Mini-Room Toy carried in mouth
         if (carriedToyName != null) {
             drawRoundRect(
-                brush = matteClayBrush(Color(0xFFF7E4B5), Offset(cx, headCy + 10f * u), 9f * u, alphaMul),
-                topLeft = Offset(cx - 8.5f * u, headCy + 8.5f * u),
-                size = Size(17f * u, 4.5f * u),
-                cornerRadius = CornerRadius(2.2f * u, 2.2f * u)
+                brush = sculptedClayBrush(Color(0xFFF7E1A8), Offset(cx, headCy + 11.5f * u), 10f * u, alphaMul),
+                topLeft = Offset(cx - 9f * u, headCy + 9.5f * u),
+                size = Size(18f * u, 4.8f * u),
+                cornerRadius = CornerRadius(2.4f * u, 2.4f * u)
             )
             drawCircle(
-                brush = matteClayBrush(Color(0xFFF7E4B5), Offset(cx - 8.5f * u, headCy + 10.5f * u), 4f * u, alphaMul),
-                radius = 3.2f * u,
-                center = Offset(cx - 8.5f * u, headCy + 10.5f * u)
+                brush = sculptedClayBrush(Color(0xFFF7E1A8), Offset(cx - 9f * u, headCy + 11.8f * u), 4f * u, alphaMul),
+                radius = 3.5f * u,
+                center = Offset(cx - 9f * u, headCy + 11.8f * u)
             )
             drawCircle(
-                brush = matteClayBrush(Color(0xFFF7E4B5), Offset(cx + 8.5f * u, headCy + 10.5f * u), 4f * u, alphaMul),
-                radius = 3.2f * u,
-                center = Offset(cx + 8.5f * u, headCy + 10.5f * u)
+                brush = sculptedClayBrush(Color(0xFFF7E1A8), Offset(cx + 9f * u, headCy + 11.8f * u), 4f * u, alphaMul),
+                radius = 3.5f * u,
+                center = Offset(cx + 9f * u, headCy + 11.8f * u)
             )
         }
     }
 }
 
 /**
- * 2. CAT RIG: Creamy matte white body with pastel apricot & soft gray patches, rounded triangular ears,
- * sleek curved tail, paw-licking grooming animation, and realistic long limp scruff-dangle when held.
+ * 2. DETAILED SCULPTED CLAY CAT:
+ * Includes pink inner ear triangles, tabby forehead stripes / calico patches, sculpted whisker pads,
+ * 3 whiskers on each cheek, pink bell collar, paw-licking grooming animation with pink paw pads, and striped curved tail.
  */
-private fun DrawScope.drawMinimalClayCat(
+private fun DrawScope.drawSculptedClayCat(
     cx: Float,
     cy: Float,
     u: Float,
@@ -497,192 +613,300 @@ private fun DrawScope.drawMinimalClayCat(
     carriedToyName: String?,
     alphaMul: Float
 ) {
-    val creamBase = Color(0xFFFFFCF6)
-    val softGrayPatch = Color(0xFFB5BDC4)
+    val creamBase = Color(0xFFFFFAF2)
+    val softGrayPatch = Color(0xFFAAB4BE)
     val bodyBob = when {
         isScruffDragged -> sin(phase) * 1.5f * u
-        isWalking -> sin(phase * 2f) * 2.2f * u
+        isWalking -> abs(sin(phase * 2f)) * -3.5f * u
         isMusicSwaying -> sin(phase) * 2.5f * u
-        else -> sin(phase) * 0.9f * u
+        else -> sin(phase) * 1.0f * u
     }
+    val scruffStretch = if (isScruffDragged) 11.5f * u else if (isChargingBasking) -4.5f * u else 0f
 
-    // Long limp feline torso when held by scruff
-    val scruffStretch = if (isScruffDragged) 11f * u else if (isChargingBasking) -4.5f * u else 0f
-
-    // Sleek curved cat tail
-    val tailSway = sin(phase * 1.5f) * 14f
-    rotate(degrees = tailSway, pivot = Offset(cx + 16f * u, cy + 16f * u + bodyBob)) {
+    // Sleek Curved Feline Tail with Tip Accent
+    val tailSway = sin(phase * 1.6f) * 16f
+    rotate(degrees = tailSway, pivot = Offset(cx + 15f * u, cy + 16f * u + bodyBob)) {
         val tailPath = Path().apply {
             moveTo(cx + 14f * u, cy + 16f * u + bodyBob)
             cubicTo(
-                cx + 28f * u, cy + 14f * u + bodyBob,
-                cx + 32f * u, cy - 4f * u + bodyBob,
-                cx + 23f * u, cy - 10f * u + bodyBob
+                cx + 29f * u, cy + 14f * u + bodyBob,
+                cx + 34f * u, cy - 5f * u + bodyBob,
+                cx + 24f * u, cy - 11f * u + bodyBob
             )
         }
         drawPath(
             path = tailPath,
             color = accentColor.copy(alpha = alphaMul),
-            style = Stroke(width = 6.2f * u, cap = StrokeCap.Round)
+            style = Stroke(width = 6.8f * u, cap = StrokeCap.Round)
+        )
+        drawCircle(
+            brush = sculptedClayBrush(creamBase, Offset(cx + 24f * u, cy - 11f * u + bodyBob), 4.5f * u, alphaMul),
+            radius = 3.5f * u,
+            center = Offset(cx + 24f * u, cy - 11f * u + bodyBob)
         )
     }
 
-    // Rounded feline torso
-    val bodyTop = cy + 1f * u + bodyBob
-    val bodyH = 26f * u + scruffStretch
-    drawRoundRect(
-        brush = matteClayBrush(creamBase, Offset(cx, bodyTop + bodyH / 2f), 22f * u, alphaMul),
-        topLeft = Offset(cx - 17.5f * u, bodyTop),
-        size = Size(35f * u, bodyH),
-        cornerRadius = CornerRadius(17f * u, 17f * u)
+    val legDrop = if (isScruffDragged) 9.5f * u else 0f
+    val legWalk = if (isWalking) sin(phase * 2f) * 5.0f * u else 0f
+
+    // Hind paws with toe creases
+    drawSculptedPawLeg(
+        x = cx - 14f * u,
+        y = cy + 19f * u + bodyBob + legDrop - legWalk,
+        w = 8.8f * u,
+        h = 14f * u,
+        color = creamBase,
+        u = u,
+        alphaMul = alphaMul
+    )
+    drawSculptedPawLeg(
+        x = cx + 5.2f * u,
+        y = cy + 19f * u + bodyBob + legDrop + legWalk,
+        w = 8.8f * u,
+        h = 14f * u,
+        color = creamBase,
+        u = u,
+        alphaMul = alphaMul
     )
 
-    // Calico pastel apricot & gray patches
-    drawCircle(
-        brush = matteClayBrush(accentColor, Offset(cx - 8f * u, bodyTop + 11f * u), 8f * u, alphaMul),
-        radius = 7f * u,
-        center = Offset(cx - 8f * u, bodyTop + 11f * u)
+    // Sculpted Feline Torso + Chest Puff
+    val bodyTop = cy + 1f * u + bodyBob
+    val bodyH = 26.5f * u + scruffStretch
+    drawRoundRect(
+        brush = sculptedClayBrush(creamBase, Offset(cx, bodyTop + bodyH / 2f), 23f * u, alphaMul),
+        topLeft = Offset(cx - 18f * u, bodyTop),
+        size = Size(36f * u, bodyH),
+        cornerRadius = CornerRadius(17.5f * u, 17.5f * u)
+    )
+    // Calico Patches
+    drawOval(
+        brush = sculptedClayBrush(accentColor, Offset(cx - 8f * u, bodyTop + 10f * u), 9f * u, alphaMul),
+        topLeft = Offset(cx - 15f * u, bodyTop + 5f * u),
+        size = Size(13f * u, 11f * u)
     )
     if (customization.spotPatternCount >= 2) {
-        drawCircle(
-            brush = matteClayBrush(softGrayPatch, Offset(cx + 9f * u, bodyTop + 15f * u), 7f * u, alphaMul),
-            radius = 6f * u,
-            center = Offset(cx + 9f * u, bodyTop + 15f * u)
+        drawOval(
+            brush = sculptedClayBrush(softGrayPatch, Offset(cx + 9f * u, bodyTop + 14f * u), 8f * u, alphaMul),
+            topLeft = Offset(cx + 3f * u, bodyTop + 9f * u),
+            size = Size(12f * u, 10f * u)
         )
     }
-
-    // Cat paws (one front paw raises to face during Grooming behavior!)
-    val legDrop = if (isScruffDragged) 9.5f * u else 0f
-    val legWalk = if (isWalking) sin(phase * 2f) * 4f * u else 0f
-    // Back legs
-    drawRoundRect(
-        brush = matteClayBrush(creamBase, Offset(cx - 12f * u, cy + 23f * u), 6f * u, alphaMul),
-        topLeft = Offset(cx - 15.5f * u, cy + 20f * u + bodyBob + legDrop - legWalk),
-        size = Size(8f * u, 12.5f * u),
-        cornerRadius = CornerRadius(4f * u, 4f * u)
-    )
-    drawRoundRect(
-        brush = matteClayBrush(creamBase, Offset(cx + 12f * u, cy + 23f * u), 6f * u, alphaMul),
-        topLeft = Offset(cx + 7.5f * u, cy + 20f * u + bodyBob + legDrop + legWalk),
-        size = Size(8f * u, 12.5f * u),
-        cornerRadius = CornerRadius(4f * u, 4f * u)
-    )
 
     // Left front paw
-    drawRoundRect(
-        brush = matteClayBrush(creamBase, Offset(cx - 7f * u, cy + 24f * u), 6f * u, alphaMul),
-        topLeft = Offset(cx - 10f * u, cy + 21f * u + bodyBob + legDrop + legWalk),
-        size = Size(7.8f * u, 13f * u),
-        cornerRadius = CornerRadius(4f * u, 4f * u)
+    drawSculptedPawLeg(
+        x = cx - 10.5f * u,
+        y = cy + 20.5f * u + bodyBob + legDrop + legWalk,
+        w = 8.5f * u,
+        h = 14f * u,
+        color = creamBase,
+        u = u,
+        alphaMul = alphaMul
     )
 
-    // Right front paw: raised to cheek if grooming, otherwise normal/dangling
+    // Right front paw: raised to cheek with visible pink toe beans when grooming!
     if (isGrooming && !isScruffDragged) {
-        val groomBob = sin(phase * 3f) * 2.2f * u
+        val groomBob = sin(phase * 3f) * 2.4f * u
+        val pawX = cx + 8f * u
+        val pawY = cy - 5f * u + bodyBob + groomBob
         drawRoundRect(
-            brush = matteClayBrush(creamBase, Offset(cx + 11f * u, cy - 2f * u + groomBob), 6f * u, alphaMul),
-            topLeft = Offset(cx + 7f * u, cy - 6f * u + bodyBob + groomBob),
-            size = Size(8.5f * u, 12f * u),
-            cornerRadius = CornerRadius(4.2f * u, 4.2f * u)
+            brush = sculptedClayBrush(creamBase, Offset(pawX + 4f * u, pawY + 6f * u), 7f * u, alphaMul),
+            topLeft = Offset(pawX, pawY),
+            size = Size(9f * u, 12.5f * u),
+            cornerRadius = CornerRadius(4.5f * u, 4.5f * u)
+        )
+        // Pink Toe Bean Pad on raised grooming paw
+        drawCircle(
+            color = Color(0xFFF49AA2).copy(alpha = alphaMul),
+            radius = 2.1f * u,
+            center = Offset(pawX + 4.5f * u, pawY + 3.8f * u)
         )
     } else {
-        drawRoundRect(
-            brush = matteClayBrush(creamBase, Offset(cx + 7f * u, cy + 24f * u), 6f * u, alphaMul),
-            topLeft = Offset(cx + 2.2f * u, cy + 21f * u + bodyBob + legDrop - legWalk),
-            size = Size(7.8f * u, 13f * u),
-            cornerRadius = CornerRadius(4f * u, 4f * u)
+        drawSculptedPawLeg(
+            x = cx + 2.0f * u,
+            y = cy + 20.5f * u + bodyBob + legDrop - legWalk,
+            w = 8.5f * u,
+            h = 14f * u,
+            color = creamBase,
+            u = u,
+            alphaMul = alphaMul
         )
     }
 
-    // Cat Head with rounded triangular clay ears
-    val headCy = cy - 11f * u + bodyBob
+    // Pastel Collar & Golden Jingle Bell
+    val collarY = cy + 2.2f * u + bodyBob
+    drawRoundRect(
+        brush = sculptedClayBrush(Color(0xFFF39A8E), Offset(cx, collarY), 15f * u, alphaMul),
+        topLeft = Offset(cx - 15f * u, collarY),
+        size = Size(30f * u, 4.8f * u),
+        cornerRadius = CornerRadius(2.4f * u, 2.4f * u)
+    )
+    drawCircle(
+        brush = sculptedClayBrush(Color(0xFFF7CE5B), Offset(cx, collarY + 5.8f * u), 4f * u, alphaMul),
+        radius = 3.5f * u,
+        center = Offset(cx, collarY + 5.8f * u)
+    )
+    drawLine(
+        color = Color(0xFF7D5A18).copy(alpha = alphaMul),
+        start = Offset(cx - 2f * u, collarY + 6.2f * u),
+        end = Offset(cx + 2f * u, collarY + 6.2f * u),
+        strokeWidth = 1f * u,
+        cap = StrokeCap.Round
+    )
+
+    // Sculpted Cat Head with Inner Ear Triangles, Forehead Tabby Marks, Whisker Pads & Whiskers
+    val headCy = cy - 11.5f * u + bodyBob
     val headTilt = when {
-        isGrooming -> 10f + sin(phase * 3f) * 5f
-        isTappedReaction -> sin(phase * 3f) * 13f
+        isGrooming -> 11f + sin(phase * 3f) * 5f
+        isTappedReaction -> sin(phase * 3f) * 14f
         isMusicSwaying -> sin(phase * 2f) * 10f
         else -> sin(phase * 0.6f) * 2.5f
     }
 
     rotate(degrees = headTilt, pivot = Offset(cx, headCy)) {
-        // Left & Right Cat Ears (Pointed triangular clay or folded)
-        val earFoldOffset = if (customization.earShape == EarShape.FOLDED) 5f * u else 0f
+        val earFoldOffset = if (customization.earShape == EarShape.FOLDED) 5.5f * u else 0f
+        // Outer Cat Ears
         val leftEarPath = Path().apply {
-            moveTo(cx - 19f * u, headCy - 6f * u)
-            lineTo(cx - 16f * u, headCy - 24f * u + earFoldOffset)
-            lineTo(cx - 4f * u, headCy - 14f * u)
+            moveTo(cx - 19.5f * u, headCy - 5f * u)
+            lineTo(cx - 17f * u, headCy - 25.5f * u + earFoldOffset)
+            lineTo(cx - 4f * u, headCy - 14.5f * u)
             close()
         }
         val rightEarPath = Path().apply {
-            moveTo(cx + 19f * u, headCy - 6f * u)
-            lineTo(cx + 16f * u, headCy - 24f * u + earFoldOffset)
-            lineTo(cx + 4f * u, headCy - 14f * u)
+            moveTo(cx + 19.5f * u, headCy - 5f * u)
+            lineTo(cx + 17f * u, headCy - 25.5f * u + earFoldOffset)
+            lineTo(cx + 4f * u, headCy - 14.5f * u)
             close()
         }
-        drawPath(leftEarPath, brush = matteClayBrush(accentColor, Offset(cx - 14f * u, headCy - 16f * u), 12f * u, alphaMul))
-        drawPath(rightEarPath, brush = matteClayBrush(softGrayPatch, Offset(cx + 14f * u, headCy - 16f * u), 12f * u, alphaMul))
+        drawPath(leftEarPath, brush = sculptedClayBrush(accentColor, Offset(cx - 14f * u, headCy - 16f * u), 13f * u, alphaMul))
+        drawPath(rightEarPath, brush = sculptedClayBrush(softGrayPatch, Offset(cx + 14f * u, headCy - 16f * u), 13f * u, alphaMul))
 
-        // Rounded smooth clay cat head
+        // Inner Pink Ear Cushions
+        val leftInnerEar = Path().apply {
+            moveTo(cx - 17f * u, headCy - 8f * u)
+            lineTo(cx - 15.5f * u, headCy - 21f * u + earFoldOffset)
+            lineTo(cx - 7.5f * u, headCy - 14f * u)
+            close()
+        }
+        val rightInnerEar = Path().apply {
+            moveTo(cx + 17f * u, headCy - 8f * u)
+            lineTo(cx + 15.5f * u, headCy - 21f * u + earFoldOffset)
+            lineTo(cx + 7.5f * u, headCy - 14f * u)
+            close()
+        }
+        drawPath(leftInnerEar, color = Color(0xFFF5B5AE).copy(alpha = 0.85f * alphaMul))
+        drawPath(rightInnerEar, color = Color(0xFFF5B5AE).copy(alpha = 0.85f * alphaMul))
+
+        // Sculpted Rounded Cat Head
         drawRoundRect(
-            brush = matteClayBrush(creamBase, Offset(cx, headCy), 22f * u, alphaMul),
-            topLeft = Offset(cx - 20f * u, headCy - 16f * u),
-            size = Size(40f * u, 31f * u),
-            cornerRadius = CornerRadius(16.5f * u, 16.5f * u)
+            brush = sculptedClayBrush(creamBase, Offset(cx, headCy), 23f * u, alphaMul),
+            topLeft = Offset(cx - 21f * u, headCy - 16.5f * u),
+            size = Size(42f * u, 31.5f * u),
+            cornerRadius = CornerRadius(17f * u, 17f * u)
         )
 
-        // Calico forehead patches (matching reference cat image)
-        drawCircle(
-            brush = matteClayBrush(accentColor, Offset(cx - 10f * u, headCy - 9f * u), 8f * u, alphaMul),
-            radius = 7.2f * u,
-            center = Offset(cx - 10f * u, headCy - 9f * u)
+        // Calico forehead patches & Tabby Stripes
+        drawOval(
+            brush = sculptedClayBrush(accentColor, Offset(cx - 11f * u, headCy - 10f * u), 8f * u, alphaMul),
+            topLeft = Offset(cx - 18f * u, headCy - 15f * u),
+            size = Size(13f * u, 11f * u)
         )
-        drawCircle(
-            brush = matteClayBrush(softGrayPatch, Offset(cx + 11f * u, headCy - 9f * u), 7f * u, alphaMul),
-            radius = 6.2f * u,
-            center = Offset(cx + 11f * u, headCy - 9f * u)
+        drawOval(
+            brush = sculptedClayBrush(softGrayPatch, Offset(cx + 11f * u, headCy - 10f * u), 7f * u, alphaMul),
+            topLeft = Offset(cx + 5f * u, headCy - 15f * u),
+            size = Size(12f * u, 10f * u)
         )
+        // Forehead Tabby 'M' Stripes
+        for (s in -1..1) {
+            drawLine(
+                color = accentColor.copy(alpha = 0.85f * alphaMul),
+                start = Offset(cx + s * 3.2f * u, headCy - 13.5f * u),
+                end = Offset(cx + s * 2.4f * u, headCy - 8.5f * u),
+                strokeWidth = 1.6f * u,
+                cap = StrokeCap.Round
+            )
+        }
 
-        // Small Glossy Bead Eyes (supports Odd-Eye)
+        // Detailed Glossy Bead Eyes (supports Odd-Eye)
         val leftEyeColor = Color(customization.leftEyeColorHex).copy(alpha = alphaMul)
         val rightEyeColor = (if (customization.isOddEye) Color(customization.rightEyeColorHex) else Color(customization.leftEyeColorHex)).copy(alpha = alphaMul)
-        drawGlossyBeadEyes(
+        drawDetailedBeadEyes(
             cx = cx,
-            eyeY = headCy - 1.5f * u,
-            eyeSpacing = 8.8f * u,
-            eyeRadius = 2.5f * u,
+            eyeY = headCy - 1.8f * u,
+            eyeSpacing = 9.5f * u,
+            eyeRadius = 2.8f * u,
             leftColor = leftEyeColor,
             rightColor = rightEyeColor,
             isBlinking = isBlinking || isGrooming,
             u = u
         )
 
-        // Tiny pastel apricot-pink nose
-        drawOval(
-            color = Color(0xFFE5988B).copy(alpha = alphaMul),
-            topLeft = Offset(cx - 2.3f * u, headCy + 2.8f * u),
-            size = Size(4.6f * u, 3.2f * u)
+        // Sculpted Plump Whisker Pads (ω) + Pink Triangular Nose
+        drawCircle(
+            brush = sculptedClayBrush(Color(0xFFFFFDF9), Offset(cx - 3.5f * u, headCy + 5.2f * u), 5f * u, alphaMul),
+            radius = 4.2f * u,
+            center = Offset(cx - 3.5f * u, headCy + 5.2f * u)
         )
+        drawCircle(
+            brush = sculptedClayBrush(Color(0xFFFFFDF9), Offset(cx + 3.5f * u, headCy + 5.2f * u), 5f * u, alphaMul),
+            radius = 4.2f * u,
+            center = Offset(cx + 3.5f * u, headCy + 5.2f * u)
+        )
+        drawOval(
+            color = Color(0xFFE88E84).copy(alpha = alphaMul),
+            topLeft = Offset(cx - 2.6f * u, headCy + 2.0f * u),
+            size = Size(5.2f * u, 3.5f * u)
+        )
+
+        // Sculpted Cat Whiskers (Left & Right pairs)
+        val whiskerColor = Color(0x886E5D52).copy(alpha = 0.55f * alphaMul)
+        for (wIdx in -1..1) {
+            val wy = headCy + (3.2f + wIdx * 2.2f) * u
+            drawLine(
+                color = whiskerColor,
+                start = Offset(cx - 14f * u, wy - 0.5f * u),
+                end = Offset(cx - 24f * u, wy + wIdx * 1.4f * u),
+                strokeWidth = 1.0f * u,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = whiskerColor,
+                start = Offset(cx + 14f * u, wy - 0.5f * u),
+                end = Offset(cx + 24f * u, wy + wIdx * 1.4f * u),
+                strokeWidth = 1.0f * u,
+                cap = StrokeCap.Round
+            )
+        }
     }
 
-    // Occasional Mini-Room Toy Crossover: Pastel Yarn Ball near front paws
+    // Occasional Mini-Room Toy Crossover: Wound Pastel Yarn Ball with thread lines
     if (carriedToyName != null) {
-        val rollX = sin(phase * 2f) * 3.5f * u
+        val rollX = sin(phase * 2f) * 4f * u
+        val ballCenter = Offset(cx + 16f * u + rollX, cy + 28f * u)
         drawCircle(
-            brush = matteClayBrush(Color(0xFFFFB5C2), Offset(cx + 15f * u + rollX, cy + 28f * u), 8f * u, alphaMul),
-            radius = 6.8f * u,
-            center = Offset(cx + 15f * u + rollX, cy + 28f * u)
+            brush = sculptedClayBrush(Color(0xFFFFA5B8), ballCenter, 8.5f * u, alphaMul),
+            radius = 7.2f * u,
+            center = ballCenter
+        )
+        drawArc(
+            color = Color(0xFFD96B84).copy(alpha = alphaMul),
+            startAngle = 20f,
+            sweepAngle = 140f,
+            useCenter = false,
+            topLeft = Offset(ballCenter.x - 5f * u, ballCenter.y - 5f * u),
+            size = Size(10f * u, 10f * u),
+            style = Stroke(width = 1.2f * u, cap = StrokeCap.Round)
         )
     }
 }
 
 /**
- * 3. GECKO / LIZARD RIG:
- * Strictly separated reptile anatomy & motion:
- * - S-curve lateral undulation spine & plump gecko tail (NEVER walks like a dog/cat!)
- * - Low-slung four-legged reptile posture with splayed toe pads
- * - Signature Pink Tongue extending to LICK ITS EYEBALL (안구 핥기) & flicking
- * - Flat warm basking posture when USB-C charging is active
+ * 3. DETAILED SCULPTED CLAY GECKO (Crested Gecko / Leopard Gecko hybrid):
+ * - Crown crest ridges along head & dorsal spine dots
+ * - Splayed reptile limbs with 4 tiny adhesive toe pads per foot
+ * - Banded plump segmented S-curve tail (Lateral Undulation locomotion)
+ * - Signature Pink Tongue extending out to lick its own glossy eyeball!
  */
-private fun DrawScope.drawMinimalClayGecko(
+private fun DrawScope.drawSculptedClayGecko(
     cx: Float,
     cy: Float,
     u: Float,
@@ -700,148 +924,183 @@ private fun DrawScope.drawMinimalClayGecko(
     alphaMul: Float
 ) {
     val creamBelly = Color(0xFFFFFDF6)
-    val spotColor = Color(0xFFE5B54F)
+    val ridgeSpotColor = Color(0xFFD89E3A)
 
-    // S-curve Lateral Undulation wave phase (reptile locomotion)
     val sCurveAmp = when {
-        isWalking -> 6.5f * u
-        isMusicSwaying -> 4.5f * u
+        isWalking -> 7.2f * u
+        isMusicSwaying -> 5.0f * u
         isChargingBasking -> 1.5f * u
-        else -> 3.0f * u
+        else -> 3.2f * u
     }
     val sWave1 = sin(phase * 2f) * sCurveAmp
     val sWave2 = sin(phase * 2f - 1.4f) * sCurveAmp
-    val sWave3 = sin(phase * 2f - 2.8f) * (sCurveAmp * 1.3f)
-
-    // When charging, gecko flattens out horizontally near the bottom charging port to bask
     val baskingSquashY = if (isChargingBasking) 4.5f * u else 0f
 
-    // Warm thermal glow underneath gecko when basking on charging port
     if (isChargingBasking) {
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(Color(0x66FF9E44), Color.Transparent),
                 center = Offset(cx, cy + 16f * u),
-                radius = 38f * u
+                radius = 40f * u
             ),
-            topLeft = Offset(cx - 36f * u, cy + 2f * u),
-            size = Size(72f * u, 28f * u)
+            topLeft = Offset(cx - 38f * u, cy + 2f * u),
+            size = Size(76f * u, 28f * u)
         )
     }
 
-    // Plump segmented S-curve Gecko Tail
-    val tailScale = if (customization.tailShape == TailShape.PLUMP_GECKO) 1.2f else 0.85f
-    for (i in 1..5) {
-        val t = i / 5f
-        val segX = cx + 10f * u + t * 22f * u
-        val segY = cy + 14f * u + baskingSquashY + sin(phase * 2f - t * 3.2f) * sCurveAmp
-        val segRadius = (7.2f - i * 0.95f) * u * tailScale
+    // Banded Segmented Plump S-curve Gecko Tail
+    val tailScale = if (customization.tailShape == TailShape.PLUMP_GECKO) 1.25f else 0.88f
+    for (i in 1..6) {
+        val t = i / 6f
+        val segX = cx + 9f * u + t * 24f * u
+        val segY = cy + 14f * u + baskingSquashY + sin(phase * 2f - t * 3.3f) * sCurveAmp
+        val segRadius = (7.6f - i * 0.92f) * u * tailScale
+        val segColor = if (i % 2 == 0) ridgeSpotColor else accentColor
         drawCircle(
-            brush = matteClayBrush(accentColor, Offset(segX, segY), segRadius * 1.2f, alphaMul),
+            brush = sculptedClayBrush(segColor, Offset(segX, segY), segRadius * 1.25f, alphaMul),
             radius = segRadius,
             center = Offset(segX, segY)
         )
     }
 
-    // Splayed Reptile Legs (4 low-slung legs with alternating S-curve gait)
-    val gaitOffset = if (isWalking) sin(phase * 2f) * 4.5f * u else 0f
+    // Splayed Reptile Legs with 4 Adhesive Gecko Toe Pads on each foot
+    val gaitOffset = if (isWalking) sin(phase * 2f) * 5.2f * u else 0f
     val tuckIn = if (isScruffDragged) 3.5f * u else 0f
-    // Hind reptile legs
-    drawRoundRect(
-        brush = matteClayBrush(accentColor, Offset(cx - 14f * u + tuckIn, cy + 18f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx - 19f * u + tuckIn, cy + 14f * u + baskingSquashY - gaitOffset),
-        size = Size(11f * u, 7f * u),
-        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
+
+    drawGeckoFootLimb(
+        x = cx - 19f * u + tuckIn,
+        y = cy + 14f * u + baskingSquashY - gaitOffset,
+        isLeft = true,
+        color = accentColor,
+        u = u,
+        alphaMul = alphaMul
     )
-    drawRoundRect(
-        brush = matteClayBrush(accentColor, Offset(cx + 14f * u - tuckIn, cy + 18f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx + 8f * u - tuckIn, cy + 14f * u + baskingSquashY + gaitOffset),
-        size = Size(11f * u, 7f * u),
-        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
+    drawGeckoFootLimb(
+        x = cx + 10f * u - tuckIn,
+        y = cy + 14f * u + baskingSquashY + gaitOffset,
+        isLeft = false,
+        color = accentColor,
+        u = u,
+        alphaMul = alphaMul
     )
-    // Front reptile legs
-    drawRoundRect(
-        brush = matteClayBrush(accentColor, Offset(cx - 17f * u + tuckIn, cy + 5f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx - 22f * u + tuckIn, cy + 2f * u + baskingSquashY + gaitOffset),
-        size = Size(11f * u, 7f * u),
-        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
+    drawGeckoFootLimb(
+        x = cx - 22f * u + tuckIn,
+        y = cy + 2f * u + baskingSquashY + gaitOffset,
+        isLeft = true,
+        color = accentColor,
+        u = u,
+        alphaMul = alphaMul
     )
-    drawRoundRect(
-        brush = matteClayBrush(accentColor, Offset(cx + 15f * u - tuckIn, cy + 5f * u), 7f * u, alphaMul),
-        topLeft = Offset(cx + 9f * u - tuckIn, cy + 2f * u + baskingSquashY - gaitOffset),
-        size = Size(11f * u, 7f * u),
-        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
+    drawGeckoFootLimb(
+        x = cx + 12f * u - tuckIn,
+        y = cy + 2f * u + baskingSquashY - gaitOffset,
+        isLeft = false,
+        color = accentColor,
+        u = u,
+        alphaMul = alphaMul
     )
 
-    // S-curve undulating Gecko Torso (composed of overlapping smooth matte clay volumes)
+    // S-curve Undulating Gecko Torso + Dorsal Spine Crest Dots
+    val torsoCenter = Offset(cx + sWave2 * 0.5f, cy + 8f * u + baskingSquashY)
     drawOval(
-        brush = matteClayBrush(accentColor, Offset(cx + sWave2 * 0.5f, cy + 8f * u + baskingSquashY), 22f * u, alphaMul),
-        topLeft = Offset(cx - 15f * u + sWave2 * 0.5f, cy - 3f * u + baskingSquashY),
-        size = Size(30f * u, 24f * u)
+        brush = sculptedClayBrush(accentColor, torsoCenter, 24f * u, alphaMul),
+        topLeft = Offset(torsoCenter.x - 16f * u, cy - 3.5f * u + baskingSquashY),
+        size = Size(32f * u, 25f * u)
     )
-    // Creamy matte white underbelly strip
     drawOval(
-        brush = matteClayBrush(creamBelly, Offset(cx + sWave2 * 0.4f, cy + 10f * u + baskingSquashY), 15f * u, alphaMul),
-        topLeft = Offset(cx - 10f * u + sWave2 * 0.4f, cy + 2f * u + baskingSquashY),
-        size = Size(20f * u, 16f * u)
+        brush = sculptedClayBrush(creamBelly, torsoCenter, 16f * u, alphaMul),
+        topLeft = Offset(torsoCenter.x - 10.5f * u, cy + 1.5f * u + baskingSquashY),
+        size = Size(21f * u, 16.5f * u)
     )
 
-    // Subtle smooth clay spots on gecko back
-    for (s in 0 until customization.spotPatternCount) {
-        val sx = cx - 4f * u + (s * 5.5f * u) + sWave2 * 0.4f
-        val sy = cy + (4f + s * 3.5f) * u + baskingSquashY
+    // Dorsal spine ridge bumps & leopard spots
+    for (d in 0..3) {
+        val dy = cy + (1f + d * 4.2f) * u + baskingSquashY
+        val dx = torsoCenter.x + sin(d.toFloat()) * 1.8f * u
         drawCircle(
-            brush = matteClayBrush(spotColor, Offset(sx, sy), 4f * u, alphaMul),
-            radius = 3.1f * u,
+            brush = sculptedClayBrush(ridgeSpotColor, Offset(dx, dy), 3.2f * u, alphaMul),
+            radius = 2.4f * u,
+            center = Offset(dx, dy)
+        )
+    }
+    for (s in 0 until customization.spotPatternCount) {
+        val sx = torsoCenter.x - 6f * u + (s * 5.8f * u)
+        val sy = cy + (4.5f + s * 3.2f) * u + baskingSquashY
+        drawCircle(
+            brush = sculptedClayBrush(ridgeSpotColor, Offset(sx, sy), 3.8f * u, alphaMul),
+            radius = 3.0f * u,
             center = Offset(sx, sy)
         )
     }
 
-    // Rounded Crested Gecko Head
+    // Sculpted Crested Gecko Head with Eyebrow Crest Ridges
     val headX = cx - 2f * u + sWave1 * 0.45f
-    val headY = cy - 9f * u + baskingSquashY
+    val headY = cy - 9.5f * u + baskingSquashY
     withTransform({
         rotate(degrees = (sWave1 * 1.4f), pivot = Offset(headX, headY))
     }) {
+        // Crown crest frills on sides of gecko head
+        for (c in -1..1) {
+            drawCircle(
+                brush = sculptedClayBrush(ridgeSpotColor, Offset(headX - 18f * u, headY + c * 4.2f * u), 3.8f * u, alphaMul),
+                radius = 3.0f * u,
+                center = Offset(headX - 18f * u, headY + c * 4.2f * u)
+            )
+            drawCircle(
+                brush = sculptedClayBrush(ridgeSpotColor, Offset(headX + 18f * u, headY + c * 4.2f * u), 3.8f * u, alphaMul),
+                radius = 3.0f * u,
+                center = Offset(headX + 18f * u, headY + c * 4.2f * u)
+            )
+        }
+
         drawRoundRect(
-            brush = matteClayBrush(accentColor, Offset(headX, headY), 22f * u, alphaMul),
-            topLeft = Offset(headX - 18.5f * u, headY - 14f * u),
-            size = Size(37f * u, 27f * u),
-            cornerRadius = CornerRadius(14.5f * u, 14.5f * u)
+            brush = sculptedClayBrush(accentColor, Offset(headX, headY), 23f * u, alphaMul),
+            topLeft = Offset(headX - 19f * u, headY - 14.5f * u),
+            size = Size(38f * u, 28f * u),
+            cornerRadius = CornerRadius(15f * u, 15f * u)
         )
 
-        // Small Glossy Dark Bead Eyes set slightly wider apart (reptile anatomy)
+        // Wide-set Glossy Reptile Bead Eyes + Brow Ridges
         val leftEyeColor = Color(customization.leftEyeColorHex).copy(alpha = alphaMul)
         val rightEyeColor = (if (customization.isOddEye) Color(customization.rightEyeColorHex) else Color(customization.leftEyeColorHex)).copy(alpha = alphaMul)
-        val rightEyePos = Offset(headX + 10.2f * u, headY - 1.5f * u)
+        val rightEyePos = Offset(headX + 10.6f * u, headY - 1.5f * u)
 
-        drawGlossyBeadEyes(
+        drawDetailedBeadEyes(
             cx = headX,
             eyeY = headY - 1.5f * u,
-            eyeSpacing = 10.2f * u,
-            eyeRadius = 2.8f * u,
+            eyeSpacing = 10.6f * u,
+            eyeRadius = 3.2f * u,
             leftColor = leftEyeColor,
             rightColor = rightEyeColor,
             isBlinking = isBlinking,
             u = u
         )
 
-        // Tiny nostril dots
+        // Cute Gecko Smile Line & Nostrils
         drawCircle(
-            color = Color(0xFF5A4632).copy(alpha = 0.7f * alphaMul),
-            radius = 0.8f * u,
-            center = Offset(headX - 3f * u, headY + 4.5f * u)
+            color = Color(0xFF5A4632).copy(alpha = 0.75f * alphaMul),
+            radius = 0.9f * u,
+            center = Offset(headX - 3.5f * u, headY + 4.5f * u)
         )
         drawCircle(
-            color = Color(0xFF5A4632).copy(alpha = 0.7f * alphaMul),
-            radius = 0.8f * u,
-            center = Offset(headX + 3f * u, headY + 4.5f * u)
+            color = Color(0xFF5A4632).copy(alpha = 0.75f * alphaMul),
+            radius = 0.9f * u,
+            center = Offset(headX + 3.5f * u, headY + 4.5f * u)
+        )
+        val smilePath = Path().apply {
+            moveTo(headX - 6f * u, headY + 7.2f * u)
+            quadraticBezierTo(headX, headY + 10.2f * u, headX + 6f * u, headY + 7.2f * u)
+        }
+        drawPath(
+            path = smilePath,
+            color = Color(0xFF6B533B).copy(alpha = 0.75f * alphaMul),
+            style = Stroke(width = 1.1f * u, cap = StrokeCap.Round)
         )
 
-        // SIGNATURE GECKO ACTION: Pink clay tongue extending to lick its own eyeball!
+        // SIGNATURE GECKO ACTION: Pink Tongue extending to lick its own eyeball!
         if (isLickingEye || isTappedReaction) {
-            val lickProgress = (sin(phase * 3f) + 1f) / 2f // 0..1
-            val mouthStart = Offset(headX + 4f * u, headY + 7.5f * u)
+            val lickProgress = (sin(phase * 3f) + 1f) / 2f
+            val mouthStart = Offset(headX + 4f * u, headY + 7.8f * u)
             val targetEye = Offset(
                 x = mouthStart.x + (rightEyePos.x - mouthStart.x) * (0.45f + 0.55f * lickProgress),
                 y = mouthStart.y + (rightEyePos.y - mouthStart.y) * (0.45f + 0.55f * lickProgress)
@@ -849,7 +1108,7 @@ private fun DrawScope.drawMinimalClayGecko(
             val tonguePath = Path().apply {
                 moveTo(mouthStart.x, mouthStart.y)
                 quadraticBezierTo(
-                    headX + 14f * u,
+                    headX + 14.5f * u,
                     headY + 5f * u,
                     targetEye.x,
                     targetEye.y
@@ -857,32 +1116,83 @@ private fun DrawScope.drawMinimalClayGecko(
             }
             drawPath(
                 path = tonguePath,
-                color = Color(0xFFFF8FA3).copy(alpha = alphaMul),
-                style = Stroke(width = 3.4f * u, cap = StrokeCap.Round)
+                color = Color(0xFFFF859D).copy(alpha = alphaMul),
+                style = Stroke(width = 3.6f * u, cap = StrokeCap.Round)
             )
-            // Rounded pink clay tongue tip touching the eyeball
             drawCircle(
-                brush = matteClayBrush(Color(0xFFFF7A93), targetEye, 3.5f * u, alphaMul),
-                radius = 2.6f * u,
+                brush = sculptedClayBrush(Color(0xFFFF6B88), targetEye, 3.8f * u, alphaMul),
+                radius = 2.8f * u,
                 center = targetEye
             )
         }
     }
+}
 
-    // Occasional Mini-Room Toy Crossover: Tiny Succulent Leaf & Pebble
-    if (carriedToyName != null) {
-        drawOval(
-            brush = matteClayBrush(Color(0xFF93C59F), Offset(cx - 22f * u, cy + 22f * u), 8f * u, alphaMul),
-            topLeft = Offset(cx - 28f * u, cy + 18f * u),
-            size = Size(12f * u, 7.5f * u)
+private fun DrawScope.drawSculptedPawLeg(
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    color: Color,
+    u: Float,
+    alphaMul: Float
+) {
+    drawRoundRect(
+        brush = sculptedClayBrush(color, Offset(x + w / 2f, y + h / 2f), w, alphaMul),
+        topLeft = Offset(x, y),
+        size = Size(w, h),
+        cornerRadius = CornerRadius(w / 2f, w / 2f)
+    )
+    // Plump lower paw pad + 2 subtle toe division lines
+    val pawY = y + h - 4.2f * u
+    drawOval(
+        brush = sculptedClayBrush(color, Offset(x + w / 2f, pawY + 2f * u), w * 0.7f, alphaMul),
+        topLeft = Offset(x - 0.6f * u, pawY),
+        size = Size(w + 1.2f * u, 4.8f * u)
+    )
+    val creaseColor = Color(0x335A4636).copy(alpha = 0.28f * alphaMul)
+    drawLine(
+        color = creaseColor,
+        start = Offset(x + w * 0.36f, pawY + 1.5f * u),
+        end = Offset(x + w * 0.36f, pawY + 4.3f * u),
+        strokeWidth = 0.9f * u,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = creaseColor,
+        start = Offset(x + w * 0.64f, pawY + 1.5f * u),
+        end = Offset(x + w * 0.64f, pawY + 4.3f * u),
+        strokeWidth = 0.9f * u,
+        cap = StrokeCap.Round
+    )
+}
+
+private fun DrawScope.drawGeckoFootLimb(
+    x: Float,
+    y: Float,
+    isLeft: Boolean,
+    color: Color,
+    u: Float,
+    alphaMul: Float
+) {
+    drawRoundRect(
+        brush = sculptedClayBrush(color, Offset(x + 5f * u, y + 3.5f * u), 8f * u, alphaMul),
+        topLeft = Offset(x, y),
+        size = Size(11f * u, 7f * u),
+        cornerRadius = CornerRadius(3.5f * u, 3.5f * u)
+    )
+    // 3 Tiny rounded gecko adhesive toe pads on outer tip
+    val toeBaseX = if (isLeft) x - 1.5f * u else x + 12.5f * u
+    for (t in -1..1) {
+        drawCircle(
+            brush = sculptedClayBrush(Color(0xFFFFF5D6), Offset(toeBaseX, y + 3.5f * u + t * 2.3f * u), 2.2f * u, alphaMul),
+            radius = 1.45f * u,
+            center = Offset(toeBaseX, y + 3.5f * u + t * 2.3f * u)
         )
     }
 }
 
-/**
- * Draws the signature Small Glossy Dark Bead Eyes with crisp specular reflection dots.
- */
-private fun DrawScope.drawGlossyBeadEyes(
+private fun DrawScope.drawDetailedBeadEyes(
     cx: Float,
     eyeY: Float,
     eyeSpacing: Float,
@@ -900,31 +1210,44 @@ private fun DrawScope.drawGlossyBeadEyes(
             color = leftColor,
             start = Offset(leftCenter.x - eyeRadius, leftCenter.y),
             end = Offset(leftCenter.x + eyeRadius, leftCenter.y),
-            strokeWidth = 1.6f * u,
+            strokeWidth = 1.7f * u,
             cap = StrokeCap.Round
         )
         drawLine(
             color = rightColor,
             start = Offset(rightCenter.x - eyeRadius, rightCenter.y),
             end = Offset(rightCenter.x + eyeRadius, rightCenter.y),
-            strokeWidth = 1.6f * u,
+            strokeWidth = 1.7f * u,
             cap = StrokeCap.Round
         )
     } else {
-        // Left glossy bead eye
+        // Subtle eye socket shadow
+        drawCircle(color = Color(0x18000000), radius = eyeRadius * 1.18f, center = leftCenter)
+        drawCircle(color = Color(0x18000000), radius = eyeRadius * 1.18f, center = rightCenter)
+
+        // Glossy Dark Bead Eyes with Primary & Secondary Catchlights
         drawCircle(color = leftColor, radius = eyeRadius, center = leftCenter)
         drawCircle(
-            color = Color.White.copy(alpha = 0.92f),
-            radius = eyeRadius * 0.34f,
+            color = Color.White.copy(alpha = 0.95f),
+            radius = eyeRadius * 0.36f,
             center = Offset(leftCenter.x - eyeRadius * 0.32f, leftCenter.y - eyeRadius * 0.32f)
         )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f),
+            radius = eyeRadius * 0.16f,
+            center = Offset(leftCenter.x + eyeRadius * 0.30f, leftCenter.y + eyeRadius * 0.30f)
+        )
 
-        // Right glossy bead eye
         drawCircle(color = rightColor, radius = eyeRadius, center = rightCenter)
         drawCircle(
-            color = Color.White.copy(alpha = 0.92f),
-            radius = eyeRadius * 0.34f,
+            color = Color.White.copy(alpha = 0.95f),
+            radius = eyeRadius * 0.36f,
             center = Offset(rightCenter.x - eyeRadius * 0.32f, rightCenter.y - eyeRadius * 0.32f)
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f),
+            radius = eyeRadius * 0.16f,
+            center = Offset(rightCenter.x + eyeRadius * 0.30f, rightCenter.y + eyeRadius * 0.30f)
         )
     }
 }

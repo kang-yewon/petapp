@@ -9,35 +9,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
-import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
@@ -48,23 +33,21 @@ import com.claypet.app.MainActivity
 import com.claypet.app.model.*
 import com.claypet.app.ui.components.ClayPet3DCanvas
 import kotlinx.coroutines.*
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
 
 /**
- * Android System Screen Overlay Service (`SYSTEM_ALERT_WINDOW`)
- * Implements all Final Spec requirements:
- * - Compact ~1 to 1.2 app icon footprint (58.dp pet size) so it never blocks screen usage
- * - Tap reaction (head shake + floating heart particles)
- * - Long-press & Drag: lifts pet by the scruff of its neck (목덜미 들려서 이동)
- * - Double-Tap Ghost Mode (터치 통과 ON): switches window to `FLAG_NOT_TOUCHABLE` for 30s at 45% opacity
- * - Smart Keyboard Avoidance: automatically perches above the keyboard toolbar edge when keyboard is open
- * - Context-Aware Phone Status:
- *   * USB-C Charging: Gecko crawls down to the bottom charging port area and flattens to bask on the warm rock; Dog/Cat curl up cozily
- *   * Music Playback (`AudioManager.isMusicActive` or simulated): sways with floating music notes
- *   * Gyro/Accelerometer Tilt: Gecko clings to the screen bezel edge; Dog/Cat balance with tilt
- * - Occasional Mini-Room Toy Crossover (10~15% chance easter-egg when coming out to screen)
+ * Android System Screen Overlay Service (`SYSTEM_ALERT_WINDOW`):
+ * - [수정 2] 강아지, 고양이, 도마뱀이 홈 화면 위에서 멈춰있지 않고 상하좌우 자유롭게 돌아다니도록 개선!
+ *   (배터리 충전 중이더라도 한 자리에 고정되지 않고 화면 곳곳을 활발히 걸어 다님)
+ * - [수정 3] 동물이 너무 작지 않도록 앱 아이콘의 1.5~2배 크기(108.dp 펫 크기, 120.dp 윈도우)로 확대!
+ * - 터치 시 애교 반응, 길게 눌러 드래그 시 목덜미가 들려 원하는 위치로 이동, 더블 탭 시 30초간 터치 통과(Ghost Mode).
  */
-class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEventListener {
+class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry
@@ -75,24 +58,22 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
     private var composeView: ComposeView? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private var sensorManager: SensorManager? = null
     private var audioManager: AudioManager? = null
+
+    @Volatile
+    private var isBeingDraggedByUser = false
+    private val facingDirectionState = mutableFloatStateOf(1f)
+    private val isActivelyWalkingState = mutableStateOf(true)
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent == null) return
-            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 85)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
             val pct = ((level * 100f) / scale).roundToInt()
 
             PetRepository.updateOverlayState { state ->
-                state.copy(
-                    isChargingDetected = isCharging || state.isChargingDetected,
-                    batteryPct = pct
-                )
+                state.copy(batteryPct = pct)
             }
         }
     }
@@ -103,23 +84,19 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
         PetRepository.init(this)
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         startForeground(NOTIFICATION_ID, createNotification())
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { accel ->
-            sensorManager?.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI)
-        }
 
         setupOverlayWindow()
-        startAutonomousOverlayLoop()
+        startAutonomousRoamingLoop()
     }
 
     private fun setupOverlayWindow() {
         val density = resources.displayMetrics.density
-        // Compact ~1.2 app icon footprint (74dp container including badge room, 58dp actual 3D clay pet)
-        val boxPx = (86 * density).roundToInt()
+        // 1.5x ~ 2x App Icon Size: 120dp window container, 108dp 3D clay pet
+        val boxPx = (120 * density).roundToInt()
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
 
@@ -135,8 +112,8 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (screenW * 0.72f).roundToInt()
-            y = (screenH * 0.72f).roundToInt()
+            x = (screenW * 0.45f).roundToInt()
+            y = (screenH * 0.55f).roundToInt()
         }
 
         val view = ComposeView(this).apply {
@@ -144,11 +121,16 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
             setViewTreeSavedStateRegistryOwner(this@PetOverlayService)
             setContent {
                 OverlayPetWidget(
+                    isWalking = isActivelyWalkingState.value,
+                    facingDirection = facingDirectionState.floatValue,
+                    onDragStateChange = { dragging ->
+                        isBeingDraggedByUser = dragging
+                    },
                     onMoveBy = { dx, dy ->
                         val maxW = (resources.displayMetrics.widthPixels - windowParams.width).coerceAtLeast(0)
                         val maxH = (resources.displayMetrics.heightPixels - windowParams.height).coerceAtLeast(0)
                         windowParams.x = (windowParams.x + dx.roundToInt()).coerceIn(0, maxW)
-                        windowParams.y = (windowParams.y + dy.roundToInt()).coerceIn(48, maxH)
+                        windowParams.y = (windowParams.y + dy.roundToInt()).coerceIn(36, maxH)
                         runCatching { windowManager.updateViewLayout(this, windowParams) }
                     },
                     onActivateGhostMode = {
@@ -172,10 +154,6 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
         }
     }
 
-    /**
-     * Enables true Android touch pass-through (`FLAG_NOT_TOUCHABLE`) for 30 seconds when double-tapped
-     * or triggered from notification/app, then restores normal touchable state.
-     */
     private fun activateGhostPassThroughMode() {
         val view = composeView ?: return
         windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -196,10 +174,19 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
         }
     }
 
-    private fun startAutonomousOverlayLoop() {
+    /**
+     * Smooth 2D floating-point waypoint navigation so Dog, Cat, and Gecko continuously walk around
+     * the home screen instead of standing still.
+     */
+    private fun startAutonomousRoamingLoop() {
         serviceScope.launch {
-            var dirX = 1f
-            var dirY = 1f
+            val density = resources.displayMetrics.density
+            var posX = windowParams.x.toFloat()
+            var posY = windowParams.y.toFloat()
+            var targetX = posX + 180f
+            var targetY = posY - 140f
+            var pauseTicks = 0
+
             while (isActive) {
                 val view = composeView
                 if (view != null) {
@@ -207,76 +194,67 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
                     val config = PetRepository.customizations.value[state.activeSpecies]
                     val screenW = resources.displayMetrics.widthPixels
                     val screenH = resources.displayMetrics.heightPixels
-                    val maxW = (screenW - windowParams.width).coerceAtLeast(0)
-                    val maxH = (screenH - windowParams.height).coerceAtLeast(0)
+                    val maxW = (screenW - windowParams.width).coerceAtLeast(100)
+                    val maxH = (screenH - windowParams.height - (32 * density).roundToInt()).coerceAtLeast(150)
+                    val minY = (48 * density).roundToInt()
 
-                    // Check real Android AudioManager music playback state
                     val realMusicActive = audioManager?.isMusicActive == true
-                    if (realMusicActive != state.isMusicPlayingSimulated && realMusicActive) {
-                        PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = true) }
+                    if (realMusicActive != state.isMusicPlayingSimulated) {
+                        PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = realMusicActive) }
                     }
 
-                    when {
-                        // 1. Smart Keyboard Avoidance: Perch neatly on top of the keyboard toolbar edge (~54% screen height)
-                        state.isKeyboardAvoidanceSimulated -> {
-                            val targetKeyboardTopY = (screenH * 0.50f).roundToInt()
-                            windowParams.y += ((targetKeyboardTopY - windowParams.y) * 0.25f).roundToInt()
-                        }
+                    if (isBeingDraggedByUser) {
+                        posX = windowParams.x.toFloat()
+                        posY = windowParams.y.toFloat()
+                        isActivelyWalkingState.value = false
+                    } else if (pauseTicks > 0) {
+                        pauseTicks--
+                        isActivelyWalkingState.value = false
+                    } else {
+                        val dx = targetX - posX
+                        val dy = targetY - posY
+                        val dist = hypot(dx, dy)
 
-                        // 2. USB-C Charging Port Thermal Basking: move down near bottom charging port center
-                        state.isChargingDetected -> {
-                            val targetChargeX = (screenW * 0.5f - windowParams.width / 2f).roundToInt()
-                            val targetChargeY = (maxH - (28 * resources.displayMetrics.density)).roundToInt().coerceAtLeast(60)
-                            windowParams.x += ((targetChargeX - windowParams.x) * 0.18f).roundToInt()
-                            windowParams.y += ((targetChargeY - windowParams.y) * 0.18f).roundToInt()
-                        }
-
-                        // 3. Species-specific autonomous screen roaming
-                        else -> {
-                            val speed = (config?.personality?.speedMultiplier ?: 1f) *
-                                    (if (state.batteryPct <= 15) 0.45f else 1f)
-
+                        if (dist < 14f) {
+                            // Reached waypoint: pause briefly (0.8s ~ 1.8s), then pick a new destination across the home screen
+                            pauseTicks = if (config?.personality == PetPersonality.ACTIVE) 18 else 36
                             if (state.activeSpecies == PetSpecies.GECKO) {
-                                // Gecko crawls in S-curve vertically along the narrow left/right screen bezel edge!
-                                val snapRightEdge = if (windowParams.x > screenW / 2) maxW else 0
-                                windowParams.x += ((snapRightEdge - windowParams.x) * 0.25f).roundToInt()
-                                windowParams.y = (windowParams.y + (dirY * 4.5f * speed).roundToInt()).coerceIn(80, maxH - 40)
-                                if (windowParams.y >= maxH - 45 || windowParams.y <= 85) {
-                                    dirY = -dirY
+                                // Gecko roams both along the screen edges and across upper/lower zones
+                                val edgeChoice = Random.nextInt(4)
+                                targetX = when (edgeChoice) {
+                                    0 -> Random.nextInt(0, (maxW * 0.25f).roundToInt().coerceAtLeast(1)).toFloat()
+                                    1 -> Random.nextInt((maxW * 0.75f).roundToInt(), maxW.coerceAtLeast(1)).toFloat()
+                                    else -> Random.nextInt(16, (maxW - 16).coerceAtLeast(20)).toFloat()
                                 }
+                                targetY = Random.nextInt(minY, maxH.coerceAtLeast(minY + 10)).toFloat()
                             } else {
-                                // Dog & Cat roam near the bottom dock or between app icons without blocking center
-                                windowParams.x = (windowParams.x + (dirX * 3.8f * speed).roundToInt()).coerceIn(16, maxW - 16)
-                                if (windowParams.x >= maxW - 20 || windowParams.x <= 20) {
-                                    dirX = -dirX
-                                }
+                                // Dog & Cat freely roam all over the home screen (X and Y)
+                                targetX = Random.nextInt(16, (maxW - 16).coerceAtLeast(20)).toFloat()
+                                targetY = Random.nextInt(minY, maxH.coerceAtLeast(minY + 10)).toFloat()
                             }
+                        } else {
+                            isActivelyWalkingState.value = true
+                            val baseSpeedPx = 3.2f * density * (config?.personality?.speedMultiplier ?: 1.1f)
+                            val angle = atan2(dy, dx)
+                            facingDirectionState.floatValue = if (cos(angle) >= 0f) 1f else -1f
+
+                            posX = (posX + cos(angle) * baseSpeedPx).coerceIn(0f, maxW.toFloat())
+                            posY = (posY + sin(angle) * baseSpeedPx).coerceIn(minY.toFloat(), maxH.toFloat())
+
+                            windowParams.x = posX.roundToInt()
+                            windowParams.y = posY.roundToInt()
+                            runCatching { windowManager.updateViewLayout(view, windowParams) }
                         }
                     }
-
-                    runCatching { windowManager.updateViewLayout(view, windowParams) }
                 }
-                delay(48L)
+                delay(32L) // ~30 FPS smooth home screen movement
             }
         }
     }
-
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type == Sensor.TYPE_ACCELEROMETER) {
-            val roll = event.values[0] * 9f
-            val pitch = event.values[1] * 9f
-            PetRepository.updateOverlayState {
-                it.copy(tiltRollDeg = roll, tiltPitchDeg = pitch)
-            }
-        }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     override fun onDestroy() {
         serviceScope.cancel()
         runCatching { unregisterReceiver(batteryReceiver) }
-        sensorManager?.unregisterListener(this)
         composeView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
@@ -308,7 +286,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("ClayPet 3D 화면에 꺼내기 실행 중")
-                .setContentText("펫을 터치해 교감하거나 길게 눌러 목덜미를 잡고 이동하세요 (더블 탭: 고스트 모드)")
+                .setContentText("터치: 애교 반응 | 길게 눌러 드래그: 목덜미 이동 | 더블 탭: 30초 터치 통과")
                 .setSmallIcon(android.R.drawable.ic_menu_myplaces)
                 .setContentIntent(pendingIntent)
                 .build()
@@ -330,6 +308,9 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
 
 @Composable
 private fun OverlayPetWidget(
+    isWalking: Boolean,
+    facingDirection: Float,
+    onDragStateChange: (Boolean) -> Unit,
     onMoveBy: (Float, Float) -> Unit,
     onActivateGhostMode: () -> Unit
 ) {
@@ -348,29 +329,28 @@ private fun OverlayPetWidget(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(overlayState.activeSpecies) {
                 detectTapGestures(
-                    onTap = {
-                        isTappedReaction = true
-                    },
-                    onDoubleTap = {
-                        onActivateGhostMode()
-                    }
+                    onTap = { isTappedReaction = true },
+                    onDoubleTap = { onActivateGhostMode() }
                 )
             }
             .pointerInput(overlayState.activeSpecies) {
                 detectDragGestures(
                     onDragStart = {
                         isScruffDragged = true
+                        onDragStateChange(true)
                     },
                     onDragEnd = {
                         isScruffDragged = false
+                        onDragStateChange(false)
                     },
                     onDragCancel = {
                         isScruffDragged = false
+                        onDragStateChange(false)
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
@@ -378,39 +358,21 @@ private fun OverlayPetWidget(
                     }
                 )
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        // Status pill above tiny pet when Ghost Mode or Charging Basking is active
-        if (overlayState.isGhostMode) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xCC222222))
-                    .border(0.8.dp, Color.White, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = "Ghost ${overlayState.ghostModeRemainingSec}s",
-                    color = Color.White,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        // Strictly compact ~1 to 1.2 app icon size (58.dp)
+        // 1.5x ~ 2x App Icon Size (108.dp)
         ClayPet3DCanvas(
             customization = config,
-            modifier = Modifier.size(58.dp),
-            isWalking = !isScruffDragged && !overlayState.isChargingDetected,
+            modifier = Modifier.size(108.dp),
+            isWalking = isWalking && !isScruffDragged,
             isTappedReaction = isTappedReaction,
             isScruffDragged = isScruffDragged,
-            isChargingBasking = overlayState.isChargingDetected,
+            isChargingBasking = false,
             isMusicSwaying = overlayState.isMusicPlayingSimulated,
             isLowBatteryYawn = overlayState.batteryPct <= 15,
             isGhostMode = overlayState.isGhostMode,
-            carriedToyName = overlayState.currentCarriedToyName
+            carriedToyName = overlayState.currentCarriedToyName,
+            facingDirection = facingDirection
         )
     }
 }

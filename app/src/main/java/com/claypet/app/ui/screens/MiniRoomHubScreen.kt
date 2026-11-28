@@ -8,13 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,122 +21,82 @@ import androidx.compose.ui.unit.sp
 import com.claypet.app.model.*
 import com.claypet.app.ui.components.IsometricMiniRoomView
 
+/**
+ * Clean, Uncluttered Mini Room Hub Screen:
+ * - Zero boxes or buttons covering the top of the Mini Room ([삭제] 2, 4 반영)
+ * - Pinch-to-Zoom & Zoom slider / Reset button ([수정] 7 반영)
+ * - Room Tone & Atmosphere Selector ([수정] 6 반영)
+ * - Hierarchical Category -> Sub-item selector ([수정] 5 반영)
+ * - Simple, clean UI without unnecessary clutter ([수정] 1 반영)
+ */
 @Composable
 fun MiniRoomHubScreen(
     activeSpecies: PetSpecies,
     customization: PetCustomization,
     overlayState: AppOverlayState,
     onSelectSpecies: (PetSpecies) -> Unit,
-    onToggleScreenPlay: (Boolean) -> Unit,
-    onOpenScanCustomizer: () -> Unit
+    onToggleScreenPlay: (Boolean) -> Unit
 ) {
-    val speciesItems = remember(activeSpecies) {
-        RoomItem.entries.filter { it.species == activeSpecies }
+    var selectedCategory by remember { mutableStateOf(DecorCategory.REST) }
+    var zoomScale by remember { mutableFloatStateOf(1.0f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+
+    val subVariants = remember(activeSpecies, selectedCategory) {
+        DecorVariant.entries.filter { it.species == activeSpecies && it.category == selectedCategory }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8F3EB))
+            .background(Color(0xFFF7F2EA))
     ) {
-        // Upper 58%: Spacious Isometric 3D Species-Dedicated Mini Room Diorama
+        // Upper Area: Clean Isometric 3D Mini Room with ZERO overlapping boxes at top
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.15f)
+                .weight(1.22f)
         ) {
             IsometricMiniRoomView(
                 customization = customization,
                 overlayState = overlayState,
+                zoomScale = zoomScale,
+                panOffset = panOffset,
+                onZoomPanChange = { newScale, newOffset ->
+                    zoomScale = newScale
+                    panOffset = newOffset
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Top floating room badge & interaction guide pill
-            Column(
+            // Minimal Zoom badge at bottom-right corner ONLY when zoomed or to toggle 1.5x zoom
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xCCFFFFFF))
+                    .border(1.dp, Color(0xFFE0D6C8), RoundedCornerShape(16.dp))
+                    .clickable {
+                        if (zoomScale > 1.05f) {
+                            zoomScale = 1.0f
+                            panOffset = Offset.Zero
+                        } else {
+                            zoomScale = 1.6f
+                            panOffset = Offset.Zero
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xE6FFFFFF))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFF4C542))
-                    )
-                    Text(
-                        text = "${activeSpecies.roomTitle} • ${activeSpecies.roomThemeDesc}",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF332B25)
-                    )
-                }
-
                 Text(
-                    text = "💡 펫 터치: 애교 반응 | 길게 눌러 드래그: 목덜미 들어 이동 | 더블 탭: 고스트 모드",
-                    fontSize = 10.5.sp,
-                    color = Color(0xFF5D5146),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xCCFFFDF8))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                    text = if (zoomScale > 1.05f) "🔍 ${(zoomScale * 100).toInt()}% (탭하여 원래대로)" else "🔍 미니 룸 확대 (두 손가락 확대/탭)",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF423830)
                 )
-            }
-
-            // Quick AI Scan & Customizer Button at Top-End
-            FilledTonalButton(
-                onClick = onOpenScanCustomizer,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(14.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = Color(0xFF2B221C),
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text("AI 스캔 · 편집", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-            }
-
-            // Occasional Mini-Room Toy Crossover Toast Banner when active
-            if (overlayState.currentCarriedToyName != null) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xEE2B221C))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Toys,
-                        contentDescription = null,
-                        tint = Color(0xFFF4C542),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "깜짝 이벤트! ${activeSpecies.korName}가 미니 룸에서 [${overlayState.currentCarriedToyName}]을(를) 물고 나왔어요!",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
             }
         }
 
-        // Bottom Rounded White Control Sheet (matching UI mockup)
+        // Bottom Simple White Control Sheet
         Surface(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = Color.White,
@@ -152,198 +111,182 @@ fun MiniRoomHubScreen(
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. Prominent Warm Yellow Toggle Bar: "Screen Play ON / 화면에 꺼내기"
+                // 1. Clean "화면에 꺼내기" Toggle + Species Room Tabs in one compact row
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (overlayState.screenPlayEnabled) Color(0xFFFFF3CC) else Color(0xFFF5F0E8)
-                        )
-                        .border(
-                            width = 1.5.dp,
-                            color = if (overlayState.screenPlayEnabled) Color(0xFFF4C542) else Color(0xFFE5DDD0),
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    // Species Room Switcher (강아지 방 | 고양이 방 | 도마뱀 방)
+                    Row(
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFF3EEE6))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PetSpecies.entries.forEach { species ->
+                            val selected = species == activeSpecies
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) Color.White else Color.Transparent)
+                                    .clickable { onSelectSpecies(species) }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = species.korName,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = if (selected) Color(0xFF2B221C) else Color(0xFF7D7065)
+                                )
+                            }
+                        }
+                    }
+
+                    // Screen Play ON/OFF Button
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (overlayState.screenPlayEnabled) Color(0xFFF4C542) else Color(0xFF2B221C))
+                            .clickable { onToggleScreenPlay(!overlayState.screenPlayEnabled) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = if (overlayState.screenPlayEnabled)
-                                "Screen Play ON / 화면에 꺼내기 실행 중"
-                            else
-                                "Screen Play OFF / 미니 룸 대기 중",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF2B221C)
-                        )
-                        Text(
-                            text = "아이콘 1개 크기 소형 오버레이 · 가끔 장난감 휴대(10~15%)",
-                            fontSize = 11.sp,
-                            color = Color(0xFF7D7065)
+                            text = if (overlayState.screenPlayEnabled) "화면에서 넣기" else "화면에 꺼내기",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (overlayState.screenPlayEnabled) Color(0xFF2B221C) else Color.White
                         )
                     }
-                    Switch(
-                        checked = overlayState.screenPlayEnabled,
-                        onCheckedChange = { enabled -> onToggleScreenPlay(enabled) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF2B221C),
-                            checkedTrackColor = Color(0xFFF4C542)
-                        )
-                    )
                 }
 
-                // 2. Three-Tab Segmented Species Switcher (Dog | Cat | Gecko -> switches to each dedicated Mini Room)
+                // 2. Room Tone & Atmosphere Selector (#6: 방의 전체적 톤과 분위기 설정)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFFF4EFE7))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PetSpecies.entries.forEach { species ->
-                        val selected = species == activeSpecies
-                        Box(
+                    Text(
+                        text = "방 분위기",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF5D5146)
+                    )
+                    RoomAtmosphere.entries.forEach { mood ->
+                        val isCurrentMood = customization.roomAtmosphere == mood
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(if (selected) Color.White else Color.Transparent)
-                                .clickable { onSelectSpecies(species) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isCurrentMood) Color(0xFFFFF4D4) else Color(0xFFF6F2EC))
+                                .border(
+                                    width = if (isCurrentMood) 1.6.dp else 1.dp,
+                                    color = if (isCurrentMood) Color(0xFFF4C542) else Color(0xFFE3DBD0),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    PetRepository.setRoomAtmosphere(activeSpecies, mood)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(mood.floorGradientTop)
+                                    .border(0.8.dp, mood.trimColor, CircleShape)
+                            )
                             Text(
-                                text = "${species.engName} (${species.korName} 방)",
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (selected) Color(0xFF2B221C) else Color(0xFF7D7065)
+                                text = mood.korTitle,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isCurrentMood) FontWeight.Bold else FontWeight.Medium,
+                                color = Color(0xFF332B25)
                             )
                         }
                     }
                 }
 
-                // 3. Species-Dedicated Decoration Inventory Cards Row
-                Text(
-                    text = "${activeSpecies.roomTitle} 전용 꾸미기 인벤토리 (터치하여 배치/해제)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF5D5146)
-                )
+                // 3. Category Tabs (<휴식처> <액자> <가구> <장난감>) (#5: 한 아이템을 카테고리처럼 만들고 하위 항목 선택)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DecorCategory.entries.forEach { category ->
+                        val isSelectedCat = selectedCategory == category
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelectedCat) Color(0xFF2B221C) else Color(0xFFF3EEE6))
+                                .clickable { selectedCategory = category }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "<${category.korTitle}>",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelectedCat) Color.White else Color(0xFF6E6257)
+                            )
+                        }
+                    }
+                }
+
+                // 4. Sub-Items inside the selected Category (하위 항목 선택 카드)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    speciesItems.forEach { item ->
-                        val isPlaced = customization.enabledRoomItems.contains(item.id)
+                    val activeVariantId = customization.selectedDecorByCategory[selectedCategory]
+
+                    subVariants.forEach { variant ->
+                        val isChosen = activeVariantId == variant.id
                         Column(
                             modifier = Modifier
-                                .width(84.dp)
+                                .width(114.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(if (isPlaced) Color(0xFFFFF8E6) else Color(0xFFF6F2EC))
+                                .background(if (isChosen) Color(0xFFFFF7DC) else Color(0xFFF7F4EE))
                                 .border(
-                                    width = if (isPlaced) 1.8.dp else 1.dp,
-                                    color = if (isPlaced) Color(0xFFF4C542) else Color(0xFFE3DBD0),
+                                    width = if (isChosen) 2.dp else 1.dp,
+                                    color = if (isChosen) Color(0xFFF4C542) else Color(0xFFE3DBD0),
                                     shape = RoundedCornerShape(16.dp)
                                 )
                                 .clickable {
-                                    PetRepository.toggleRoomItem(activeSpecies, item.id)
+                                    PetRepository.selectDecorVariant(
+                                        species = activeSpecies,
+                                        category = selectedCategory,
+                                        variantId = variant.id
+                                    )
                                 }
-                                .padding(vertical = 8.dp, horizontal = 6.dp),
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = item.engTitle,
+                                text = variant.korTitle,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF2B221C)
-                            )
-                            Text(
-                                text = item.korTitle,
-                                fontSize = 10.sp,
-                                color = Color(0xFF6E6257),
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2B221C),
                                 maxLines = 1
                             )
                             Text(
-                                text = if (isPlaced) "배치됨 ✓" else "보관 중",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isPlaced) Color(0xFFD19600) else Color(0xFF9C8F82)
+                                text = if (isChosen) "배치됨 ✓" else "선택하기",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isChosen) Color(0xFFC88A00) else Color(0xFF8C7E71)
                             )
                         }
                     }
-                }
-
-                // 4. Smart Overlay Context & Feature Quick Trigger Bar (Features #2, #4, #5)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AssistChip(
-                        onClick = {
-                            PetRepository.updateOverlayState {
-                                it.copy(
-                                    isGhostMode = !it.isGhostMode,
-                                    ghostModeRemainingSec = if (!it.isGhostMode) 30 else 0
-                                )
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (overlayState.isGhostMode) "Ghost Mode ON (터치 통과)" else "Ghost Mode (더블탭)",
-                                fontSize = 11.sp
-                            )
-                        }
-                    )
-                    AssistChip(
-                        onClick = {
-                            PetRepository.updateOverlayState {
-                                it.copy(isChargingDetected = !it.isChargingDetected)
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (overlayState.isChargingDetected) "⚡ USB-C 충전 온열 ON" else "⚡ 충전 온열 반응 테스트",
-                                fontSize = 11.sp
-                            )
-                        }
-                    )
-                    AssistChip(
-                        onClick = {
-                            PetRepository.updateOverlayState {
-                                it.copy(isMusicPlayingSimulated = !it.isMusicPlayingSimulated)
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (overlayState.isMusicPlayingSimulated) "🎵 음악 리듬 반응 ON" else "🎵 음악 재생 연동",
-                                fontSize = 11.sp
-                            )
-                        }
-                    )
-                    AssistChip(
-                        onClick = {
-                            val toy = if (overlayState.currentCarriedToyName == null)
-                                PetRepository.rollOccasionalToyCarry(activeSpecies, forceCarry = true)
-                            else null
-                            PetRepository.updateOverlayState {
-                                it.copy(currentCarriedToyName = toy)
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (overlayState.currentCarriedToyName != null) "🧸 장난감 넣어두기" else "🧸 장난감 깜짝 휴대(15%)",
-                                fontSize = 11.sp
-                            )
-                        }
-                    )
                 }
             }
         }
