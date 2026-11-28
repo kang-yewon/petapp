@@ -6,7 +6,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -17,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.claypet.app.model.*
 import kotlin.math.PI
@@ -24,25 +24,34 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Character Model Renderer built directly from the user's 3 uploaded reference images:
+ * Multi-Pose Animal Renderer built directly from the user's 6 newly uploaded reference images:
  *
- * 1. DOG (Reference Image 1):
- *    - Bold black comic/sticker outline (`#0D0B0A`), warm peach-tan body (`#F6CFA0`).
- *    - Upright bean/peanut-shaped full-body posture showing all 4 round paws forward with BLACK toe beans (1 large pad + 3 toe dots each).
- *    - Big rounded floppy ears curving outward from the top sides of the head with open inner-line contour.
- *    - Simple dot eyes, tiny horizontal oval nose (no mouth line), and a 2-tuft jagged tail sticking out on the lower right.
+ * 1. GECKO (Image 1: `media_1795846193436_c0ec3050.jpg`):
+ *    - Vertical top-down Harlequin Crested Gecko with bold black outline (`#18110D`).
+ *    - Bulging ice-blue eyes (`#C4E0F2`) with vertical black slit pupils on the left & right sides of the head, plus 2 tiny nostrils at the snout tip.
+ *    - Crown crest spikes at the back cheeks, warm tan diamond patch on the head (`#B48962`), pale cream body (`#F5E6C8`),
+ *      and two wavy chocolate-brown longitudinal dorsal stripes (`#84583B`) running down the back + scattered brown spots.
+ *    - 4 splayed legs with 5 rounded toes each (with darker brown toe tips & knee bands) and motion arc lines `((` when crawling.
+ *    - Pose B (right gecko in Image 1): Pink curled tongue licking over the snout/eye with 3 action lines!
  *
- * 2. CAT (Reference Image 2):
- *    - Bold black outline (`#0D0B0A`), warm ivory-cream body (`#FFF9EC`).
- *    - Upright plump bean-shaped posture showing all 4 round paws forward with CORAL-PINK toe beans (`#F5A492`, 1 large pad + 4 toe dots each).
- *    - Pointed ears with soft pink inner triangles (`#FAD0C8`), 3 golden-tan rounded vertical stripes (`#D9B37C`) on forehead.
- *    - Dot eyes, bold `ω` cat mouth right between the eyes, 2 thick whisker strokes on each cheek, and a curved tail on the right with golden-tan bands.
+ * 2. DOG (Image 2: `media_1795846292519_61deb935.jpg` — 7-Pose Golden Puppy Sheet):
+ *    - Cream-golden puppy (`#FFE5B4`) with bold dark outline (`#18110D`).
+ *    - Pose 1 (Walking Left / Right): 4-legged side-profile trot with floppy ear, upturned tail, and `((` motion lines.
+ *    - Pose 2 (Looking Back / Head Turn): Standing and turning head over shoulder with `((` ear/head motion lines.
+ *    - Pose 3 (Sniffing Up / Howling): Tilting snout upward ~40° sniffing the air.
+ *    - Pose 4 (Barking): Open mouth barking upward with 3 radiating bark lines.
+ *    - Pose 5 (Sitting Front): Sitting facing forward with floppy ears, round dot eyes, large black oval nose, front leg lines, and wagging tail on right.
  *
- * 3. GECKO / LIZARD (Reference Image 3):
- *    - Top-down/3/4 S-curve harlequin crested gecko with dark espresso-brown contour outline (`#3C2415`).
- *    - Two-tone harlequin pattern: warm camel-tan dorsal crest (`#D2A679`), pale butter-cream lateral wave stripe (`#F8E5A0`), and rich dark espresso-brown side flanks (`#5A3821`) with spotted markings on legs/tail.
- *    - Pointed snout with darker diamond crown patch on forehead, brow bulge, and large ice-blue almond eye (`#B5DAEE`) with a vertical black slit pupil!
- *    - Splayed reptile limbs with 4-5 rounded digits and dark brown toe tips, plus signature pink tongue eyeball-licking animation.
+ * 3. CAT (Images 3, 4, 5: `0815526e.jpg`, `a1379211.jpg`, `88d8b434.jpg` — Siamese Cat Sheet):
+ *    - Creamy off-white body (`#FAF6F0`) with bold dark espresso outline (`#251812`) and soft airbrushed Seal-Brown points (`#6E5544`)
+ *      on the face mask, ears, all 4 paws, and upright curved tail!
+ *    - Pose 1 (Walking Left / Right, Image 4): 4-legged side-profile walk with brown face mask, brown socks on all 4 paws, upright brown tail, 2 whiskers, and `((` motion lines.
+ *    - Pose 2 (Grooming Paw, Image 3): Sitting with closed happy `︶` eyes, pink tongue licking a raised brown front paw!
+ *    - Pose 3 (Sitting Front, Image 5 Left): Sitting facing forward with soft brown mask gradient around eyes & `ω` mouth, 3 whiskers per side, and brown socks.
+ *    - Pose 4 (Meowing / Looking Up, Image 5 Right): Standing in profile tilting head upward with `))` meow lines.
+ *
+ * 4. HEART PARTICLES (Image 7: `media_1795846781756_87456a47.png`):
+ *    - Thick dark espresso-brown outline (`#26160C`) with coral-salmon pink fill (`#FF8B7B`).
  */
 @Composable
 fun ClayPet3DCanvas(
@@ -57,9 +66,10 @@ fun ClayPet3DCanvas(
     isGhostMode: Boolean = false,
     carriedToyName: String? = null,
     turntableAngleDeg: Float = 0f,
-    facingDirection: Float = 1f
+    facingDirection: Float = 1f, // -1f left, +1f right
+    idleActionVariant: Int = 0   // 0: Normal Sit/Stand, 1: Groom/LookBack, 2: Bark/Meow/Lick, 3: SniffUp
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "reference_pet_rig")
+    val infiniteTransition = rememberInfiniteTransition(label = "pet_sheet_anim")
 
     val phase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -67,117 +77,116 @@ fun ClayPet3DCanvas(
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when {
-                    isLowBatteryYawn -> 2400
-                    customization.personality == PetPersonality.ACTIVE -> 850
-                    customization.personality == PetPersonality.CALM -> 1500
-                    else -> 1100
+                    isLowBatteryYawn -> 1800
+                    customization.personality == PetPersonality.ACTIVE -> 680
+                    customization.personality == PetPersonality.CALM -> 1150
+                    else -> 880
                 },
                 easing = LinearEasing
             ),
             repeatMode = RepeatMode.Restart
         ),
-        label = "phase_anim"
+        label = "walk_phase"
     )
 
-    val behaviorCycle by infiniteTransition.animateFloat(
+    val blinkCycle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 100f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5400, easing = LinearEasing),
+            animation = tween(durationMillis = 4900, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "behavior_anim"
+        label = "blink_cycle"
     )
-
-    val isBlinking = behaviorCycle in 46f..49f || behaviorCycle in 89f..92f
-    val isSpeciesSpecialIdle = !isScruffDragged && !isWalking && (behaviorCycle in 16f..36f || isTappedReaction)
+    val isBlinking = blinkCycle in 47f..50f || blinkCycle in 92f..95f
 
     Canvas(modifier = modifier) {
         val alphaMul = if (isGhostMode) 0.48f else 1f
-        val bodyBaseColor = PetRepository.accentPaletteFor(customization.species, customization.accentColorIndex)
+        val baseColor = PetRepository.accentPaletteFor(customization.species, customization.accentColorIndex)
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val unit = size.minDimension / 100f
+        val u = size.minDimension / 100f
 
-        // Soft floor contact shadow
+        // Subtle soft ground shadow
         val shadowScale = if (isScruffDragged) 0.55f else 1f
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x402A1E17).copy(alpha = 0.25f * alphaMul),
+                    Color(0x33261A12).copy(alpha = 0.22f * alphaMul),
                     Color.Transparent
                 ),
-                center = Offset(cx, cy + 43f * unit),
-                radius = 34f * unit * shadowScale
+                center = Offset(cx, cy + 41f * u),
+                radius = 36f * u * shadowScale
             ),
-            topLeft = Offset(cx - 32f * unit * shadowScale, cy + 36f * unit),
-            size = Size(64f * unit * shadowScale, 14f * unit * shadowScale)
+            topLeft = Offset(cx - 34f * u * shadowScale, cy + 34f * u),
+            size = Size(68f * u * shadowScale, 13f * u * shadowScale)
         )
 
-        val turnShiftX = sin(Math.toRadians(turntableAngleDeg.toDouble())).toFloat() * 6f * unit
+        val turnShiftX = sin(Math.toRadians(turntableAngleDeg.toDouble())).toFloat() * 5f * u
 
         when (customization.species) {
-            PetSpecies.DOG -> drawReferencePuppyModel(
+            PetSpecies.DOG -> drawGoldenPuppySheetModel(
                 cx = cx + turnShiftX,
                 cy = cy,
-                u = unit,
+                u = u,
                 customization = customization,
-                furColor = bodyBaseColor,
+                furColor = baseColor,
                 phase = phase,
                 isWalking = isWalking,
                 isBlinking = isBlinking,
                 isTappedReaction = isTappedReaction,
                 isScruffDragged = isScruffDragged,
-                carriedToyName = carriedToyName,
+                facingDirection = facingDirection,
+                idleActionVariant = idleActionVariant,
                 alphaMul = alphaMul
             )
 
-            PetSpecies.CAT -> drawReferenceCatModel(
+            PetSpecies.CAT -> drawSiameseCatSheetModel(
                 cx = cx + turnShiftX,
                 cy = cy,
-                u = unit,
+                u = u,
                 customization = customization,
-                furColor = bodyBaseColor,
+                furColor = baseColor,
                 phase = phase,
                 isWalking = isWalking,
                 isBlinking = isBlinking,
-                isGrooming = isSpeciesSpecialIdle,
                 isTappedReaction = isTappedReaction,
                 isScruffDragged = isScruffDragged,
-                carriedToyName = carriedToyName,
+                facingDirection = facingDirection,
+                idleActionVariant = idleActionVariant,
                 alphaMul = alphaMul
             )
 
-            PetSpecies.GECKO -> drawReferenceGeckoModel(
+            PetSpecies.GECKO -> drawTopDownGeckoSheetModel(
                 cx = cx + turnShiftX,
                 cy = cy,
-                u = unit,
+                u = u,
                 customization = customization,
-                dorsalTanColor = bodyBaseColor,
+                creamBase = baseColor,
                 phase = phase,
                 isWalking = isWalking,
                 isBlinking = isBlinking,
-                isLickingEye = isSpeciesSpecialIdle,
                 isTappedReaction = isTappedReaction,
                 isScruffDragged = isScruffDragged,
-                carriedToyName = carriedToyName,
-                alphaMul = alphaMul,
-                facingDirection = facingDirection
+                idleActionVariant = idleActionVariant,
+                alphaMul = alphaMul
             )
         }
 
-        // Floating heart particles when tapped
+        // Heart particles matching Image 7 (Thick Dark Brown Outline + Coral Pink Fill)
         if (isTappedReaction) {
-            val bounce = abs(sin(phase)) * 7f * unit
-            drawHeartParticle(
-                center = Offset(cx + 30f * unit, cy - 32f * unit - bounce),
-                size = 8.5f * unit,
-                color = Color(0xFFFF758F).copy(alpha = alphaMul)
+            val bounce = abs(sin(phase)) * 6f * u
+            drawOutlinedLogoHeart(
+                center = Offset(cx + 28f * u, cy - 30f * u - bounce),
+                size = 9.5f * u,
+                alphaMul = alphaMul,
+                u = u
             )
-            drawHeartParticle(
-                center = Offset(cx - 28f * unit, cy - 25f * unit - bounce * 0.7f),
-                size = 6.5f * unit,
-                color = Color(0xFFFFA2B6).copy(alpha = alphaMul)
+            drawOutlinedLogoHeart(
+                center = Offset(cx - 27f * u, cy - 23f * u - bounce * 0.7f),
+                size = 7.2f * u,
+                alphaMul = alphaMul,
+                u = u
             )
         }
     }
@@ -185,38 +194,53 @@ fun ClayPet3DCanvas(
 
 private fun abs(v: Float): Float = if (v < 0f) -v else v
 
-private fun softBodyBrush(base: Color, center: Offset, radius: Float, alphaMul: Float): Brush {
-    val light = Color(
-        red = (base.red + 0.05f).coerceAtMost(1f),
-        green = (base.green + 0.04f).coerceAtMost(1f),
-        blue = (base.blue + 0.03f).coerceAtMost(1f),
-        alpha = base.alpha * alphaMul
-    )
-    val core = base.copy(alpha = base.alpha * alphaMul)
-    val shade = Color(
-        red = (base.red * 0.91f).coerceIn(0f, 1f),
-        green = (base.green * 0.89f).coerceIn(0f, 1f),
-        blue = (base.blue * 0.86f).coerceIn(0f, 1f),
-        alpha = base.alpha * alphaMul
-    )
-    return Brush.radialGradient(
-        colors = listOf(light, core, shade),
-        center = Offset(center.x - radius * 0.25f, center.y - radius * 0.25f),
-        radius = radius * 1.35f
+/**
+ * Draws the exact Heart from Image 7 (`media_1795846781756_87456a47.png`):
+ * Thick dark brown outline (`#26160C`) + coral-salmon pink center (`#FF8B7B`).
+ */
+private fun DrawScope.drawOutlinedLogoHeart(
+    center: Offset,
+    size: Float,
+    alphaMul: Float,
+    u: Float
+) {
+    val path = Path().apply {
+        moveTo(center.x, center.y + size * 0.55f)
+        cubicTo(
+            center.x - size * 1.15f, center.y - size * 0.15f,
+            center.x - size * 0.65f, center.y - size * 0.95f,
+            center.x, center.y - size * 0.30f
+        )
+        cubicTo(
+            center.x + size * 0.65f, center.y - size * 0.95f,
+            center.x + size * 1.15f, center.y - size * 0.15f,
+            center.x, center.y + size * 0.55f
+        )
+        close()
+    }
+    drawPath(path = path, color = Color(0xFFFF8B7B).copy(alpha = alphaMul), style = Fill)
+    drawPath(
+        path = path,
+        color = Color(0xFF26160C).copy(alpha = alphaMul),
+        style = Stroke(width = 2.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
 }
 
 /**
  * ====================================================================================
- * 1. REFERENCE DOG MODEL (Exact match to uploaded Image 1: `media_1795844670814_330766e1.png`)
- * - Upright tilted peanut/bean body with bold black outline (`4.2f * u`).
- * - Large rounded floppy ears curving out from the head with open inner contour arcs.
- * - 4 forward-facing paws (2 upper front paws on chest, 2 lower hind paws at bottom)
- *   each showing a semi-circular arch hood and BLACK paw pad (1 big oval + 3 black toe dots).
- * - Small round black eyes, tiny horizontal black oval nose, and 2-tuft jagged tail on bottom right.
+ * 1. GOLDEN PUPPY SHEET MODEL (Image 2: `media_1795846292519_61deb935.jpg`)
+ * - When walking (`isWalking = true`): Renders the 4-legged side-profile walking puppy
+ *   facing Left or Right (`facingDirection`), with alternating stride legs, upturned tail,
+ *   floppy ear, and `((` motion lines behind the hind legs.
+ * - When barking/tapped (`isTappedReaction || idleActionVariant == 2`): Side-profile puppy
+ *   tilting head up with open mouth and 3 radiating bark lines!
+ * - When sniffing/looking back (`idleActionVariant == 1 || idleActionVariant == 3`):
+ *   Side-profile puppy looking up or turning head with `((` motion arcs.
+ * - When sitting idle (`idleActionVariant == 0`): Front-facing sitting puppy (bottom-right of Image 2)
+ *   with floppy ears, dot eyes, large black oval nose, vertical front leg lines, and tail wagging on side.
  * ====================================================================================
  */
-private fun DrawScope.drawReferencePuppyModel(
+private fun DrawScope.drawGoldenPuppySheetModel(
     cx: Float,
     cy: Float,
     u: Float,
@@ -227,264 +251,298 @@ private fun DrawScope.drawReferencePuppyModel(
     isBlinking: Boolean,
     isTappedReaction: Boolean,
     isScruffDragged: Boolean,
-    carriedToyName: String?,
+    facingDirection: Float,
+    idleActionVariant: Int,
     alphaMul: Float
 ) {
-    val inkBlack = Color(0xFF0E0C0A).copy(alpha = alphaMul)
-    val strokeW = 4.2f * u
-    val boldStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val outline = Color(0xFF1A130E).copy(alpha = alphaMul)
+    val fill = furColor.copy(alpha = alphaMul)
+    val strokeW = 3.5f * u
+    val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    val bodyTilt = when {
-        isTappedReaction -> sin(phase * 3f) * 10f
-        isWalking -> sin(phase * 2f) * 6f
-        isScruffDragged -> sin(phase * 2f) * 4f
-        else -> -4f + sin(phase) * 2f // Signature slight adorable tilt from Image 1
-    }
-    val walkBounceY = if (isWalking) abs(sin(phase * 2f)) * -4.5f * u else 0f
-    val scruffStretch = if (isScruffDragged) 6f * u else 0f
+    // Choose between Front-Sitting Pose vs Side-Profile Action/Walking Pose from Image 2
+    val useFrontSittingPose = !isWalking && !isTappedReaction && !isScruffDragged && idleActionVariant == 0
 
-    withTransform({
-        rotate(degrees = bodyTilt, pivot = Offset(cx, cy))
-    }) {
-        val by = cy + walkBounceY
-
-        // 1. Jagged 2-Tuft Puppy Tail on lower right (Exact match to Image 1!)
-        val tailWag = sin(phase * (if (isWalking || isTappedReaction) 4f else 2f)) * 14f
-        val tailScale = when (customization.tailShape) {
-            TailShape.LONG -> 1.25f
-            TailShape.STUBBY -> 0.85f
-            TailShape.PLUMP_GECKO -> 1.05f
-        }
-        rotate(degrees = tailWag, pivot = Offset(cx + 18f * u, by + 24f * u)) {
+    if (useFrontSittingPose) {
+        // BOTTOM-RIGHT POSE OF IMAGE 2: Front-facing sitting golden puppy
+        val tailWag = sin(phase) * 10f
+        // Tail sticking out on the right hip
+        rotate(degrees = tailWag, pivot = Offset(cx + 15f * u, cy + 25f * u)) {
             val tailPath = Path().apply {
-                moveTo(cx + 16f * u, by + 18f * u)
-                lineTo(cx + (16f + 11f * tailScale) * u, by + 9f * u)
-                lineTo(cx + (16f + 13f * tailScale) * u, by + 14f * u)
-                lineTo(cx + (16f + 19f * tailScale) * u, by + 6f * u)
-                cubicTo(
-                    cx + (16f + 24f * tailScale) * u, by + 19f * u,
-                    cx + (16f + 19f * tailScale) * u, by + 31f * u,
-                    cx + 14f * u, by + 31f * u
-                )
+                moveTo(cx + 15f * u, cy + 26f * u)
+                cubicTo(cx + 27f * u, cy + 20f * u, cx + 28f * u, cy + 8f * u, cx + 22f * u, cy + 8f * u)
+                cubicTo(cx + 18f * u, cy + 12f * u, cx + 17f * u, cy + 19f * u, cx + 13f * u, cy + 21f * u)
                 close()
             }
-            drawPath(tailPath, brush = softBodyBrush(furColor, Offset(cx + 26f * u, by + 20f * u), 18f * u, alphaMul))
-            drawPath(tailPath, color = inkBlack, style = boldStroke)
+            drawPath(tailPath, color = fill)
+            drawPath(tailPath, color = outline, style = stroke)
         }
 
-        // 2. Unified Peanut / Bean Upright Body + Head + Ears Silhouette (Image 1)
-        val bodyPath = Path().apply {
-            // Top forehead crown between ears
-            moveTo(cx - 11f * u, by - 35f * u)
-            quadraticBezierTo(cx, by - 38f * u, cx + 12f * u, by - 33f * u)
-
-            // Right Ear (Floppy rounded ear from Image 1, or Pointed/Folded variant)
-            when (customization.earShape) {
-                EarShape.POINTED -> {
-                    lineTo(cx + 27f * u, by - 46f * u)
-                    quadraticBezierTo(cx + 33f * u, by - 32f * u, cx + 24f * u, by - 16f * u)
-                }
-                EarShape.FOLDED -> {
-                    quadraticBezierTo(cx + 28f * u, by - 36f * u, cx + 28f * u, by - 22f * u)
-                    quadraticBezierTo(cx + 25f * u, by - 16f * u, cx + 21f * u, by - 16f * u)
-                }
-                EarShape.FLOPPY -> {
-                    cubicTo(
-                        cx + 26f * u, by - 42f * u,
-                        cx + 39f * u, by - 30f * u,
-                        cx + 35f * u, by - 14f * u
-                    )
-                    cubicTo(
-                        cx + 32f * u, by - 6f * u,
-                        cx + 24f * u, by - 8f * u,
-                        cx + 21f * u, by - 13f * u
-                    )
-                }
-            }
-
-            // Right cheek & right waist down to bottom-right hind paw
-            quadraticBezierTo(cx + 22f * u, by - 6f * u, cx + 20f * u, by - 2f * u)
-            cubicTo(
-                cx + 28f * u, by + 4f * u,
-                cx + 23f * u, by + 18f * u,
-                cx + 19f * u, by + 31f * u + scruffStretch
-            )
-            // Bottom-right hind paw outer curve
-            cubicTo(
-                cx + 17f * u, by + 44f * u + scruffStretch,
-                cx - 1f * u, by + 44f * u + scruffStretch,
-                cx - 4f * u, by + 35f * u + scruffStretch
-            )
-            // Crotch notch between the two bottom hind paws
-            quadraticBezierTo(cx - 8f * u, by + 32f * u + scruffStretch, cx - 12f * u, by + 35f * u + scruffStretch)
-            // Bottom-left hind paw outer curve
-            cubicTo(
-                cx - 16f * u, by + 42f * u + scruffStretch,
-                cx - 31f * u, by + 40f * u + scruffStretch,
-                cx - 30f * u, by + 26f * u + scruffStretch
-            )
-            // Left waist & left upper paw bulge
-            cubicTo(
-                cx - 29f * u, by + 14f * u,
-                cx - 25f * u, by + 6f * u,
-                cx - 27f * u, by - 3f * u
-            )
-            quadraticBezierTo(cx - 29f * u, by - 11f * u, cx - 23f * u, by - 16f * u)
-            quadraticBezierTo(cx - 21f * u, by - 21f * u, cx - 19f * u, by - 24f * u)
-
-            // Left Ear (Big floppy ear curving top-left from Image 1)
-            when (customization.earShape) {
-                EarShape.POINTED -> {
-                    lineTo(cx - 29f * u, by - 46f * u)
-                    lineTo(cx - 11f * u, by - 35f * u)
-                }
-                EarShape.FOLDED -> {
-                    quadraticBezierTo(cx - 30f * u, by - 28f * u, cx - 24f * u, by - 36f * u)
-                    lineTo(cx - 11f * u, by - 35f * u)
-                }
-                EarShape.FLOPPY -> {
-                    cubicTo(
-                        cx - 28f * u, by - 22f * u,
-                        cx - 36f * u, by - 28f * u,
-                        cx - 33f * u, by - 39f * u
-                    )
-                    cubicTo(
-                        cx - 30f * u, by - 49f * u,
-                        cx - 12f * u, by - 47f * u,
-                        cx - 8f * u, by - 36f * u
-                    )
-                }
-            }
+        // Hind haunches / back paws on left and right sides
+        val leftHaunch = Path().apply {
+            moveTo(cx - 14f * u, cy + 11f * u)
+            cubicTo(cx - 24f * u, cy + 14f * u, cx - 23f * u, cy + 31f * u, cx - 18f * u, cy + 33f * u)
+            cubicTo(cx - 25f * u, cy + 34f * u, cx - 24f * u, cy + 40f * u, cx - 12f * u, cy + 39f * u)
             close()
         }
+        val rightHaunch = Path().apply {
+            moveTo(cx + 14f * u, cy + 11f * u)
+            cubicTo(cx + 24f * u, cy + 14f * u, cx + 23f * u, cy + 31f * u, cx + 18f * u, cy + 33f * u)
+            cubicTo(cx + 25f * u, cy + 34f * u, cx + 24f * u, cy + 40f * u, cx + 12f * u, cy + 39f * u)
+            close()
+        }
+        drawPath(leftHaunch, color = fill)
+        drawPath(leftHaunch, color = outline, style = stroke)
+        drawPath(rightHaunch, color = fill)
+        drawPath(rightHaunch, color = outline, style = stroke)
 
-        drawPath(bodyPath, brush = softBodyBrush(furColor, Offset(cx, by), 42f * u, alphaMul))
+        // Chest & Front Sitting Legs
+        val chestPath = Path().apply {
+            moveTo(cx - 12f * u, cy - 6f * u)
+            cubicTo(cx - 18f * u, cy + 6f * u, cx - 17f * u, cy + 25f * u, cx - 15f * u, cy + 37f * u)
+            quadraticBezierTo(cx - 8f * u, cy + 41f * u, cx - 2f * u, cy + 38f * u)
+            lineTo(cx, cy + 20f * u)
+            lineTo(cx + 2f * u, cy + 38f * u)
+            quadraticBezierTo(cx + 8f * u, cy + 41f * u, cx + 15f * u, cy + 37f * u)
+            cubicTo(cx + 17f * u, cy + 25f * u, cx + 18f * u, cy + 6f * u, cx + 12f * u, cy - 6f * u)
+            close()
+        }
+        drawPath(chestPath, color = fill)
+        drawPath(chestPath, color = outline, style = stroke)
 
-        // Optional subtle body spot patterns when user increases spot count in Customizer
-        val spotShade = Color(
-            red = (furColor.red * 0.85f).coerceIn(0f, 1f),
-            green = (furColor.green * 0.80f).coerceIn(0f, 1f),
-            blue = (furColor.blue * 0.72f).coerceIn(0f, 1f),
+        // Vertical inner front leg lines (exact detail from bottom-right of Image 2)
+        drawLine(color = outline, start = Offset(cx - 7.5f * u, cy + 13f * u), end = Offset(cx - 8.5f * u, cy + 36f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 7.5f * u, cy + 13f * u), end = Offset(cx + 8.5f * u, cy + 36f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+
+        // Head & Floppy Ears (Front view)
+        val headY = cy - 17f * u
+        val leftEar = Path().apply {
+            moveTo(cx - 12f * u, headY - 12f * u)
+            cubicTo(cx - 26f * u, headY - 8f * u, cx - 29f * u, headY + 10f * u, cx - 20f * u, headY + 13f * u)
+            cubicTo(cx - 14f * u, headY + 14f * u, cx - 12f * u, headY + 4f * u, cx - 13f * u, headY - 3f * u)
+        }
+        val rightEar = Path().apply {
+            moveTo(cx + 12f * u, headY - 12f * u)
+            cubicTo(cx + 26f * u, headY - 8f * u, cx + 29f * u, headY + 10f * u, cx + 20f * u, headY + 13f * u)
+            cubicTo(cx + 14f * u, headY + 14f * u, cx + 12f * u, headY + 4f * u, cx + 13f * u, headY - 3f * u)
+        }
+        drawPath(leftEar, color = fill)
+        drawPath(leftEar, color = outline, style = stroke)
+        drawPath(rightEar, color = fill)
+        drawPath(rightEar, color = outline, style = stroke)
+
+        val headOval = Path().apply {
+            moveTo(cx - 14f * u, headY + 5f * u)
+            cubicTo(cx - 17f * u, headY - 14f * u, cx + 17f * u, headY - 14f * u, cx + 14f * u, headY + 5f * u)
+            cubicTo(cx + 13f * u, headY + 15f * u, cx - 13f * u, headY + 15f * u, cx - 14f * u, headY + 5f * u)
+            close()
+        }
+        drawPath(headOval, color = fill)
+        drawPath(headOval, color = outline, style = stroke)
+
+        // Eyes & Big Oval Black Nose
+        if (isBlinking) {
+            drawLine(color = outline, start = Offset(cx - 8f * u, headY - 1f * u), end = Offset(cx - 4f * u, headY - 1f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+            drawLine(color = outline, start = Offset(cx + 4f * u, headY - 1f * u), end = Offset(cx + 8f * u, headY - 1f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+        } else {
+            drawCircle(color = outline, radius = 2.3f * u, center = Offset(cx - 6f * u, headY - 1f * u))
+            drawCircle(color = if (customization.isOddEye) Color(customization.rightEyeColorHex) else outline, radius = 2.3f * u, center = Offset(cx + 6f * u, headY - 1f * u))
+        }
+        drawOval(color = outline, topLeft = Offset(cx - 4.2f * u, headY + 4.0f * u), size = Size(8.4f * u, 5.2f * u))
+        return
+    }
+
+    // SIDE-PROFILE POSES OF IMAGE 2 (Walking Left/Right, Sniffing Up, Barking, Looking Back)
+    val dir = if (facingDirection >= 0f) 1f else -1f
+    val bobY = if (isWalking) abs(sin(phase * 2f)) * -3.2f * u else 0f
+    val isBarkingPose = isTappedReaction || idleActionVariant == 2
+    val isSniffingUpPose = idleActionVariant == 3 || idleActionVariant == 1
+
+    withTransform({
+        scale(scaleX = dir, scaleY = 1f, pivot = Offset(cx, cy))
+    }) {
+        val by = cy + bobY
+        val stride = if (isWalking) sin(phase * 2f) * 9.5f * u else if (isScruffDragged) 3f * u else 0f
+
+        // 1. Background Far-Side Legs (Front-left & Hind-left legs slightly shaded)
+        val farFill = Color(
+            red = (fill.red * 0.94f).coerceIn(0f, 1f),
+            green = (fill.green * 0.92f).coerceIn(0f, 1f),
+            blue = (fill.blue * 0.88f).coerceIn(0f, 1f),
             alpha = alphaMul
         )
-        if (customization.spotPatternCount >= 1) {
-            drawCircle(color = spotShade, radius = 6.5f * u, center = Offset(cx + 6f * u, by + 12f * u))
-        }
-        if (customization.spotPatternCount >= 2) {
-            drawCircle(color = spotShade, radius = 5.0f * u, center = Offset(cx - 9f * u, by + 16f * u))
-        }
-        if (customization.spotPatternCount >= 3) {
-            drawCircle(color = spotShade, radius = 5.5f * u, center = Offset(cx + 8f * u, by - 26f * u))
+        drawSideDogLeg(
+            topX = cx - 18f * u,
+            topY = by + 11f * u,
+            footX = cx - 14f * u - stride * 0.8f,
+            footY = by + 33f * u,
+            fill = farFill,
+            outline = outline,
+            stroke = stroke,
+            u = u
+        )
+        drawSideDogLeg(
+            topX = cx + 8f * u,
+            topY = by + 11f * u,
+            footX = cx + 7f * u + stride * 0.8f,
+            footY = by + 33f * u,
+            fill = farFill,
+            outline = outline,
+            stroke = stroke,
+            u = u
+        )
+
+        // 2. Upturned Curved Puppy Tail on Left Hip (Image 2)
+        val tailWag = sin(phase * 3f) * 12f
+        rotate(degrees = tailWag, pivot = Offset(cx - 23f * u, by - 2f * u)) {
+            val tailPath = Path().apply {
+                moveTo(cx - 21f * u, by - 1f * u)
+                cubicTo(cx - 33f * u, by - 8f * u, cx - 34f * u, by - 23f * u, cx - 27f * u, by - 22f * u)
+                cubicTo(cx - 23f * u, by - 16f * u, cx - 23f * u, by - 8f * u, cx - 17f * u, by - 5f * u)
+                close()
+            }
+            drawPath(tailPath, color = fill)
+            drawPath(tailPath, color = outline, style = stroke)
         }
 
-        drawPath(bodyPath, color = inkBlack, style = boldStroke)
+        // 3. Side-Profile Torso + Foreground Hind Leg + Foreground Front Leg
+        drawSideDogLeg(
+            topX = cx - 22f * u,
+            topY = by + 9f * u,
+            footX = cx - 25f * u + stride,
+            footY = by + 34f * u,
+            fill = fill,
+            outline = outline,
+            stroke = stroke,
+            u = u
+        )
+        drawSideDogLeg(
+            topX = cx + 14f * u,
+            topY = by + 9f * u,
+            footX = cx + 21f * u - stride,
+            footY = by + 34f * u,
+            fill = fill,
+            outline = outline,
+            stroke = stroke,
+            u = u
+        )
 
-        // Inner cheek-to-ear open contour lines (exact linework detail from Image 1)
-        val leftCheekArc = Path().apply {
-            moveTo(cx - 23f * u, by - 16f * u)
-            quadraticBezierTo(cx - 19f * u, by - 24f * u, cx - 15f * u, by - 29f * u)
+        // Main Torso Body
+        val torsoPath = Path().apply {
+            moveTo(cx - 23f * u, by - 2f * u)
+            quadraticBezierTo(cx - 6f * u, by - 6f * u, cx + 11f * u, by - 5f * u)
+            quadraticBezierTo(cx + 22f * u, by + 4f * u, cx + 17f * u, by + 14f * u)
+            quadraticBezierTo(cx - 4f * u, by + 15f * u, cx - 22f * u, by + 13f * u)
+            quadraticBezierTo(cx - 28f * u, by + 6f * u, cx - 23f * u, by - 2f * u)
+            close()
         }
-        drawPath(leftCheekArc, color = inkBlack, style = boldStroke)
+        drawPath(torsoPath, color = fill)
+        drawPath(torsoPath, color = outline, style = stroke)
 
-        // 3. Cute Puppy Face: Simple Round Black Bead Eyes + Small Horizontal Oval Nose (Image 1)
-        val leftEyePos = Offset(cx - 9.5f * u, by - 18.5f * u)
-        val rightEyePos = Offset(cx + 10.5f * u, by - 15.5f * u)
-        val leftEyeColor = Color(customization.leftEyeColorHex).copy(alpha = alphaMul)
-        val rightEyeColor = (if (customization.isOddEye) Color(customization.rightEyeColorHex) else Color(customization.leftEyeColorHex)).copy(alpha = alphaMul)
-
-        if (isBlinking) {
-            drawLine(color = inkBlack, start = Offset(leftEyePos.x - 3f * u, leftEyePos.y), end = Offset(leftEyePos.x + 3f * u, leftEyePos.y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
-            drawLine(color = inkBlack, start = Offset(rightEyePos.x - 3f * u, rightEyePos.y), end = Offset(rightEyePos.x + 3f * u, rightEyePos.y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
-        } else {
-            drawCircle(color = leftEyeColor, radius = 2.8f * u, center = leftEyePos)
-            drawCircle(color = rightEyeColor, radius = 2.8f * u, center = rightEyePos)
+        // 4. Side-Profile Head, Snout, Nose, Eye & Floppy Ear (Tilts upward when barking or sniffing!)
+        val headPitchDeg = when {
+            isBarkingPose -> -28f
+            isSniffingUpPose -> -34f
+            else -> -5f
         }
+        val neckPivot = Offset(cx + 14f * u, by - 6f * u)
+        rotate(degrees = headPitchDeg, pivot = neckPivot) {
+            val headPath = Path().apply {
+                moveTo(cx + 6f * u, by - 5f * u)
+                // Back of skull up to crown
+                cubicTo(cx + 5f * u, by - 22f * u, cx + 16f * u, by - 28f * u, cx + 24f * u, by - 22f * u)
+                // Forehead stop out to rounded snout tip
+                lineTo(cx + 35f * u, by - 20f * u)
+                if (isBarkingPose) {
+                    // Open barking mouth (Bottom-left pose of Image 2!)
+                    quadraticBezierTo(cx + 38f * u, by - 16f * u, cx + 31f * u, by - 13f * u)
+                    lineTo(cx + 36f * u, by - 10f * u)
+                    quadraticBezierTo(cx + 32f * u, by - 5f * u, cx + 20f * u, by - 5f * u)
+                } else {
+                    // Closed cute rounded puppy muzzle
+                    cubicTo(cx + 39f * u, by - 17f * u, cx + 37f * u, by - 8f * u, cx + 23f * u, by - 8f * u)
+                }
+                lineTo(cx + 16f * u, by + 3f * u)
+                close()
+            }
+            drawPath(headPath, color = fill)
+            drawPath(headPath, color = outline, style = stroke)
 
-        // Small tilted horizontal oval nose right between the eyes
-        rotate(degrees = 10f, pivot = Offset(cx - 0.5f * u, by - 14.5f * u)) {
+            // Black Nose at top-front tip of snout
             drawOval(
-                color = inkBlack,
-                topLeft = Offset(cx - 3.2f * u, by - 16.0f * u),
-                size = Size(5.4f * u, 3.0f * u)
+                color = outline,
+                topLeft = Offset(cx + 31.5f * u, by - 20.5f * u),
+                size = Size(5.5f * u, 4.0f * u)
             )
+
+            // Side-profile Puppy Eye
+            if (isBlinking) {
+                drawLine(color = outline, start = Offset(cx + 21f * u, by - 18f * u), end = Offset(cx + 25f * u, by - 18f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+            } else {
+                drawCircle(color = outline, radius = 2.2f * u, center = Offset(cx + 23f * u, by - 18.2f * u))
+            }
+
+            // Signature Droopy Floppy Ear with open top connection (Image 2!)
+            val earPath = Path().apply {
+                moveTo(cx + 12f * u, by - 18f * u)
+                cubicTo(cx + 3f * u, by - 10f * u, cx + 4f * u, by + 1f * u, cx + 13f * u, by + 1f * u)
+                cubicTo(cx + 20f * u, by + 1f * u, cx + 20f * u, by - 9f * u, cx + 18f * u, by - 15f * u)
+            }
+            drawPath(earPath, color = fill)
+            drawPath(earPath, color = outline, style = stroke)
+
+            // 3 Radiating Bark Lines when barking (Bottom-left pose of Image 2)
+            if (isBarkingPose) {
+                drawLine(color = outline, start = Offset(cx + 41f * u, by - 18f * u), end = Offset(cx + 48f * u, by - 23f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+                drawLine(color = outline, start = Offset(cx + 42f * u, by - 14f * u), end = Offset(cx + 50f * u, by - 15f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+                drawLine(color = outline, start = Offset(cx + 41f * u, by - 10f * u), end = Offset(cx + 48f * u, by - 8f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+            }
         }
 
-        // 4. All 4 Forward-Facing Paws with Bold Arch Lines & BLACK Toe Beans (1 big pad + 3 toe dots)
-        val pawWave = if (isWalking || isTappedReaction) sin(phase * 2f) * 2.5f * u else 0f
-
-        // Upper-Left Front Paw
-        drawStickerFrontPaw(
-            center = Offset(cx - 18.5f * u, by - 5.5f * u + pawWave),
-            archAngleDeg = 28f,
-            beanColor = inkBlack,
-            outlineColor = inkBlack,
-            toeCount = 3,
-            u = u,
-            strokeW = strokeW
-        )
-        // Upper-Right Front Paw
-        drawStickerFrontPaw(
-            center = Offset(cx + 13.5f * u, by + 1.0f * u - pawWave),
-            archAngleDeg = -22f,
-            beanColor = inkBlack,
-            outlineColor = inkBlack,
-            toeCount = 3,
-            u = u,
-            strokeW = strokeW
-        )
-        // Lower-Left Hind Paw
-        drawStickerFrontPaw(
-            center = Offset(cx - 19.0f * u, by + 27.5f * u + scruffStretch - pawWave),
-            archAngleDeg = 5f,
-            beanColor = inkBlack,
-            outlineColor = inkBlack,
-            toeCount = 3,
-            u = u,
-            strokeW = strokeW
-        )
-        // Lower-Right Hind Paw
-        drawStickerFrontPaw(
-            center = Offset(cx + 7.5f * u, by + 29.5f * u + scruffStretch + pawWave),
-            archAngleDeg = -5f,
-            beanColor = inkBlack,
-            outlineColor = inkBlack,
-            toeCount = 3,
-            u = u,
-            strokeW = strokeW
-        )
-
-        // Occasional carried toy
-        if (carriedToyName != null) {
-            drawRoundRect(
-                color = Color(0xFFFFF3D1),
-                topLeft = Offset(cx - 8f * u, by - 10f * u),
-                size = Size(16f * u, 4.5f * u),
-                cornerRadius = CornerRadius(2f * u, 2f * u)
-            )
-            drawRoundRect(
-                color = inkBlack,
-                topLeft = Offset(cx - 8f * u, by - 10f * u),
-                size = Size(16f * u, 4.5f * u),
-                cornerRadius = CornerRadius(2f * u, 2f * u),
-                style = Stroke(width = 1.8f * u)
-            )
+        // 5. Comic Motion Arcs `((` behind hind legs when walking or near snout when sniffing (Image 2)
+        if (isWalking) {
+            drawMotionDoubleArc(center = Offset(cx - 35f * u, by + 15f * u), u = u, color = outline)
+        } else if (isSniffingUpPose) {
+            drawMotionDoubleArc(center = Offset(cx + 38f * u, by - 26f * u), u = u, color = outline)
         }
     }
 }
 
+private fun DrawScope.drawSideDogLeg(
+    topX: Float,
+    topY: Float,
+    footX: Float,
+    footY: Float,
+    fill: Color,
+    outline: Color,
+    stroke: Stroke,
+    u: Float
+) {
+    val path = Path().apply {
+        moveTo(topX - 4.5f * u, topY)
+        lineTo(footX - 4.5f * u, footY - 4f * u)
+        quadraticBezierTo(footX - 4.5f * u, footY, footX + 1.5f * u, footY)
+        quadraticBezierTo(footX + 6.5f * u, footY, footX + 5.5f * u, footY - 4.5f * u)
+        lineTo(topX + 4.5f * u, topY)
+        close()
+    }
+    drawPath(path, color = fill)
+    drawPath(path, color = outline, style = stroke)
+}
+
 /**
  * ====================================================================================
- * 2. REFERENCE CAT MODEL (Exact match to uploaded Image 2: `media_1795844681146_a9a55299.jpg`)
- * - Plump upright cream-white cat (`#FFF9EC`) with bold black outline (`4.2f * u`).
- * - Pointed ears with soft pink inner triangles (`#F9C8C0`).
- * - 3 golden-tan rounded vertical stripes (`#D9B37C`) at the top of the forehead.
- * - Round black eyes, bold `ω` cat smile right between the eyes, 2 bold whisker lines on each cheek.
- * - 4 forward-facing paws (2 upper front paws, 2 lower hind paws) with CORAL-PINK toe beans
- *   (`#F5A492`, 1 large pad + 4 toe dots on each paw!).
- * - Curved tail on the lower right with 3 golden-tan stripes and a bold black outline.
+ * 2. SIAMESE CAT SHEET MODEL (Images 3, 4, 5: `0815526e.jpg`, `a1379211.jpg`, `88d8b434.jpg`)
+ * - Creamy body (`#FAF6F0`), dark espresso outline (`#251812`), and soft airbrushed Seal-Brown points (`#6E5544`)
+ *   on the face mask, ears, all 4 paws, and upright curved tail!
+ * - Pose A (Walking Left / Right, Image 4): 4-legged side-profile cat walk with brown face mask,
+ *   brown gradient socks on all 4 legs, upright brown tail, 2 cheek whiskers, and `((` motion lines.
+ * - Pose B (Grooming Paw, Image 3): Sitting with closed happy `︶` eyes, `ω` mouth + pink tongue licking a raised brown paw!
+ * - Pose C (Sitting Front, Image 5 Left): Sitting facing forward with soft brown mask around eyes & `ω` mouth, 3 whiskers per side, and brown socks.
+ * - Pose D (Meowing Up, Image 5 Right): Standing in profile looking up with `))` meow lines.
  * ====================================================================================
  */
-private fun DrawScope.drawReferenceCatModel(
+private fun DrawScope.drawSiameseCatSheetModel(
     cx: Float,
     cy: Float,
     u: Float,
@@ -493,682 +551,610 @@ private fun DrawScope.drawReferenceCatModel(
     phase: Float,
     isWalking: Boolean,
     isBlinking: Boolean,
-    isGrooming: Boolean,
     isTappedReaction: Boolean,
     isScruffDragged: Boolean,
-    carriedToyName: String?,
+    facingDirection: Float,
+    idleActionVariant: Int,
     alphaMul: Float
 ) {
-    val inkBlack = Color(0xFF0E0C0A).copy(alpha = alphaMul)
-    val tabbyGold = Color(0xFFDAB47D).copy(alpha = alphaMul)
-    val innerEarPink = Color(0xFFFACBC4).copy(alpha = alphaMul)
-    val pawBeanPink = Color(0xFFF5A391).copy(alpha = alphaMul)
-    val strokeW = 4.2f * u
-    val boldStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val outline = Color(0xFF251812).copy(alpha = alphaMul)
+    val creamBody = furColor.copy(alpha = alphaMul)
+    val sealBrown = Color(0xFF6B5344).copy(alpha = alphaMul)
+    val softBrownFade = Color(0x997B6252).copy(alpha = 0.65f * alphaMul)
+    val strokeW = 3.6f * u
+    val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    val bodyTilt = when {
-        isTappedReaction -> sin(phase * 3f) * 9f
-        isWalking -> sin(phase * 2f) * 5.5f
-        isGrooming -> 6f + sin(phase * 2f) * 3f
-        else -> -3f + sin(phase) * 1.8f
-    }
-    val walkBounceY = if (isWalking) abs(sin(phase * 2f)) * -4.0f * u else 0f
-    val scruffStretch = if (isScruffDragged) 7f * u else 0f
+    // 1. WALKING OR MEOWING SIDE-PROFILE POSE (Image 4 & Image 5 Right)
+    if (isWalking || idleActionVariant == 2 || isTappedReaction) {
+        val dir = if (facingDirection >= 0f) 1f else -1f
+        val bobY = if (isWalking) abs(sin(phase * 2f)) * -2.8f * u else 0f
+        val isMeowingUp = !isWalking && (idleActionVariant == 2 || isTappedReaction)
 
-    withTransform({
-        rotate(degrees = bodyTilt, pivot = Offset(cx, cy))
-    }) {
-        val by = cy + walkBounceY
+        withTransform({
+            scale(scaleX = dir, scaleY = 1f, pivot = Offset(cx, cy))
+        }) {
+            val by = cy + bobY
+            val stride = if (isWalking) sin(phase * 2f) * 9.0f * u else 0f
 
-        // 1. Striped Curved Cat Tail on lower-right (Exact match to Image 2!)
-        val tailSway = sin(phase * 2f) * 12f
-        rotate(degrees = tailSway, pivot = Offset(cx + 18f * u, by + 26f * u)) {
-            val tailPath = Path().apply {
-                moveTo(cx + 18f * u, by + 22f * u)
-                cubicTo(
-                    cx + 28f * u, by + 8f * u,
-                    cx + 39f * u, by + 10f * u,
-                    cx + 34f * u, by + 26f * u
-                )
-                cubicTo(
-                    cx + 30f * u, by + 35f * u,
-                    cx + 21f * u, by + 36f * u,
-                    cx + 14f * u, by + 35f * u
-                )
+            // Upright Curved Seal-Brown Tail on Left Hip (Image 4 & Image 5 Right)
+            val tailSway = sin(phase * 2f) * 8f
+            rotate(degrees = tailSway, pivot = Offset(cx - 21f * u, by + 2f * u)) {
+                val tailPath = Path().apply {
+                    moveTo(cx - 20f * u, by + 3f * u)
+                    cubicTo(cx - 32f * u, by - 5f * u, cx - 32f * u, by - 26f * u, cx - 23f * u, by - 24f * u)
+                    cubicTo(cx - 18f * u, by - 22f * u, cx - 20f * u, by - 6f * u, cx - 15f * u, by - 1f * u)
+                    close()
+                }
+                drawPath(tailPath, color = sealBrown)
+                drawPath(tailPath, color = outline, style = stroke)
+            }
+
+            // Far-side legs with brown gradient socks
+            drawSiameseSideLeg(
+                topX = cx - 16f * u, topY = by + 11f * u,
+                footX = cx - 12f * u - stride * 0.8f, footY = by + 33f * u,
+                cream = creamBody, brown = sealBrown, outline = outline, stroke = stroke, u = u
+            )
+            drawSiameseSideLeg(
+                topX = cx + 9f * u, topY = by + 11f * u,
+                footX = cx + 8f * u + stride * 0.8f, footY = by + 33f * u,
+                cream = creamBody, brown = sealBrown, outline = outline, stroke = stroke, u = u
+            )
+
+            // Near-side legs with brown gradient socks
+            drawSiameseSideLeg(
+                topX = cx - 21f * u, topY = by + 10f * u,
+                footX = cx - 24f * u + stride, footY = by + 34f * u,
+                cream = creamBody, brown = sealBrown, outline = outline, stroke = stroke, u = u
+            )
+            drawSiameseSideLeg(
+                topX = cx + 15f * u, topY = by + 10f * u,
+                footX = cx + 22f * u - stride, footY = by + 34f * u,
+                cream = creamBody, brown = sealBrown, outline = outline, stroke = stroke, u = u
+            )
+
+            // Sleek Siamese Cat Torso
+            val torso = Path().apply {
+                moveTo(cx - 21f * u, by + 1f * u)
+                quadraticBezierTo(cx - 4f * u, by - 4f * u, cx + 13f * u, by - 3f * u)
+                quadraticBezierTo(cx + 22f * u, by + 6f * u, cx + 17f * u, by + 15f * u)
+                quadraticBezierTo(cx - 3f * u, by + 15f * u, cx - 21f * u, by + 14f * u)
                 close()
             }
-            drawPath(tailPath, color = furColor.copy(alpha = alphaMul))
+            drawPath(torso, color = creamBody)
+            drawPath(torso, color = outline, style = stroke)
 
-            // 3 Golden-tan stripes across the tail
-            drawLine(
-                color = tabbyGold,
-                start = Offset(cx + 26f * u, by + 14f * u),
-                end = Offset(cx + 35f * u, by + 17f * u),
-                strokeWidth = 4.5f * u,
-                cap = StrokeCap.Butt
-            )
-            drawLine(
-                color = tabbyGold,
-                start = Offset(cx + 22f * u, by + 21f * u),
-                end = Offset(cx + 33f * u, by + 26f * u),
-                strokeWidth = 5.0f * u,
-                cap = StrokeCap.Butt
-            )
-            drawLine(
-                color = tabbyGold,
-                start = Offset(cx + 18f * u, by + 28f * u),
-                end = Offset(cx + 26f * u, by + 34f * u),
-                strokeWidth = 4.8f * u,
-                cap = StrokeCap.Butt
-            )
+            // Side-Profile Siamese Head with Seal-Brown Face Mask & Pointed Brown Ears (Image 4 & Image 5 Right)
+            val headPitch = if (isMeowingUp) -26f else 0f
+            rotate(degrees = headPitch, pivot = Offset(cx + 15f * u, by - 4f * u)) {
+                // Back ear
+                val backEar = Path().apply {
+                    moveTo(cx + 15f * u, by - 22f * u)
+                    lineTo(cx + 21f * u, by - 33f * u)
+                    lineTo(cx + 26f * u, by - 22f * u)
+                    close()
+                }
+                drawPath(backEar, color = sealBrown)
+                drawPath(backEar, color = outline, style = stroke)
 
-            drawPath(tailPath, color = inkBlack, style = boldStroke)
-        }
+                val headPath = Path().apply {
+                    moveTo(cx + 8f * u, by - 5f * u)
+                    cubicTo(cx + 6f * u, by - 22f * u, cx + 20f * u, by - 27f * u, cx + 29f * u, by - 20f * u)
+                    cubicTo(cx + 36f * u, by - 16f * u, cx + 35f * u, by - 5f * u, cx + 24f * u, by - 3f * u)
+                    lineTo(cx + 16f * u, by + 4f * u)
+                    close()
+                }
+                drawPath(headPath, color = creamBody)
 
-        // 2. Plump Upright Cat Body + Pointed Ears Silhouette (Image 2)
-        val earFold = if (customization.earShape == EarShape.FOLDED) 6f * u else 0f
-        val catBodyPath = Path().apply {
-            // Left ear base -> Left ear tip -> Forehead
-            moveTo(cx - 22f * u, by - 27f * u)
-            cubicTo(
-                cx - 20f * u, by - 43f * u + earFold,
-                cx - 14f * u, by - 47f * u + earFold,
-                cx - 4f * u, by - 36f * u
-            )
-            // Forehead crown between ears
-            quadraticBezierTo(cx + 4f * u, by - 36f * u, cx + 11f * u, by - 33f * u)
-            // Right ear tip -> Right ear outer base
-            cubicTo(
-                cx + 22f * u, by - 39f * u + earFold,
-                cx + 29f * u, by - 37f * u + earFold,
-                cx + 25f * u, by - 21f * u
-            )
-            // Right cheek
-            cubicTo(
-                cx + 29f * u, by - 14f * u,
-                cx + 28f * u, by - 7f * u,
-                cx + 25f * u, by - 3f * u
-            )
-            // Right upper paw outer bulge
-            cubicTo(
-                cx + 30f * u, by + 1f * u,
-                cx + 29f * u, by + 10f * u,
-                cx + 24f * u, by + 13f * u
-            )
-            // Right side torso down to bottom-right hind paw
-            lineTo(cx + 20f * u, by + 27f * u + scruffStretch)
-            cubicTo(
-                cx + 21f * u, by + 44f * u + scruffStretch,
-                cx - 2f * u, by + 46f * u + scruffStretch,
-                cx - 6f * u, by + 35f * u + scruffStretch
-            )
-            // Crotch curve between hind paws
-            quadraticBezierTo(cx - 10f * u, by + 33f * u + scruffStretch, cx - 14f * u, by + 36f * u + scruffStretch)
-            // Bottom-left hind paw outer curve
-            cubicTo(
-                cx - 22f * u, by + 43f * u + scruffStretch,
-                cx - 36f * u, by + 37f * u + scruffStretch,
-                cx - 33f * u, by + 22f * u + scruffStretch
-            )
-            // Left torso up to left upper paw bulge
-            lineTo(cx - 28f * u, by + 8f * u)
-            cubicTo(
-                cx - 33f * u, by + 3f * u,
-                cx - 32f * u, by - 6f * u,
-                cx - 27f * u, by - 9f * u
-            )
-            // Left cheek back to left ear base
-            cubicTo(
-                cx - 29f * u, by - 16f * u,
-                cx - 27f * u, by - 23f * u,
-                cx - 22f * u, by - 27f * u
-            )
-            close()
-        }
-
-        drawPath(catBodyPath, brush = softBodyBrush(furColor, Offset(cx, by), 44f * u, alphaMul))
-
-        // 3. Three Golden-Tan Forehead Tabby Stripes (Exact match to Image 2!)
-        val stripeCount = customization.spotPatternCount.coerceAtLeast(1)
-        for (i in -1..1) {
-            if (i == 0 || stripeCount >= 2) {
-                val sx = cx + (1.5f + i * 5.2f) * u
-                val sy = by - 35.2f * u + abs(i.toFloat()) * 0.8f * u
-                drawRoundRect(
-                    color = tabbyGold,
-                    topLeft = Offset(sx - 2.1f * u, sy),
-                    size = Size(4.2f * u, 7.8f * u),
-                    cornerRadius = CornerRadius(2.1f * u, 2.1f * u)
+                // Soft airbrushed Seal-Brown Face Mask on front of muzzle
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(sealBrown, softBrownFade, Color.Transparent),
+                        center = Offset(cx + 28f * u, by - 12f * u),
+                        radius = 12f * u
+                    ),
+                    radius = 12f * u,
+                    center = Offset(cx + 28f * u, by - 12f * u)
                 )
+
+                drawPath(headPath, color = outline, style = stroke)
+
+                // Front pointed brown ear
+                val frontEar = Path().apply {
+                    moveTo(cx + 10f * u, by - 19f * u)
+                    lineTo(cx + 15f * u, by - 32f * u)
+                    lineTo(cx + 22f * u, by - 22f * u)
+                    close()
+                }
+                drawPath(frontEar, color = sealBrown)
+                drawPath(frontEar, color = outline, style = stroke)
+
+                // Side Eye, Nose & 2 Cheek Whiskers (Image 4)
+                drawCircle(color = outline, radius = 2.3f * u, center = Offset(cx + 25f * u, by - 15f * u))
+                drawCircle(color = outline, radius = 1.6f * u, center = Offset(cx + 32.5f * u, by - 14f * u))
+                // 2 short whisker strokes on cheek
+                drawLine(color = outline, start = Offset(cx + 17f * u, by - 11f * u), end = Offset(cx + 21f * u, by - 10f * u), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
+                drawLine(color = outline, start = Offset(cx + 16.5f * u, by - 8f * u), end = Offset(cx + 20.5f * u, by - 6.8f * u), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
+
+                if (isMeowingUp) {
+                    drawMotionDoubleArc(center = Offset(cx + 42f * u, by - 16f * u), u = u, color = outline, flipRight = true)
+                }
+            }
+
+            if (isWalking) {
+                drawMotionDoubleArc(center = Offset(cx - 34f * u, by + 20f * u), u = u, color = outline)
             }
         }
-
-        // Pink Inner Ear Triangles (Image 2)
-        val leftInnerEar = Path().apply {
-            moveTo(cx - 18.5f * u, by - 29.5f * u)
-            lineTo(cx - 14.5f * u, by - 39.5f * u + earFold)
-            lineTo(cx - 8.5f * u, by - 33.5f * u)
-            close()
-        }
-        val rightInnerEar = Path().apply {
-            moveTo(cx + 14.5f * u, by - 30.5f * u)
-            lineTo(cx + 22.5f * u, by - 33.5f * u + earFold)
-            lineTo(cx + 21.5f * u, by - 24.5f * u)
-            close()
-        }
-        drawPath(leftInnerEar, color = innerEarPink)
-        drawPath(rightInnerEar, color = innerEarPink)
-
-        // Draw outer bold black cat body outline over the forehead stripes
-        drawPath(catBodyPath, color = inkBlack, style = boldStroke)
-
-        // 4. Cat Face: Round Black Eyes, Bold 'ω' Mouth between eyes, and 2 Whiskers on each cheek (Image 2)
-        val leftEyePos = Offset(cx - 10.2f * u, by - 17.5f * u)
-        val rightEyePos = Offset(cx + 11.2f * u, by - 14.5f * u)
-        val leftEyeColor = Color(customization.leftEyeColorHex).copy(alpha = alphaMul)
-        val rightEyeColor = (if (customization.isOddEye) Color(customization.rightEyeColorHex) else Color(customization.leftEyeColorHex)).copy(alpha = alphaMul)
-
-        if (isBlinking) {
-            drawLine(color = inkBlack, start = Offset(leftEyePos.x - 3f * u, leftEyePos.y), end = Offset(leftEyePos.x + 3f * u, leftEyePos.y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
-            drawLine(color = inkBlack, start = Offset(rightEyePos.x - 3f * u, rightEyePos.y), end = Offset(rightEyePos.x + 3f * u, rightEyePos.y), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
-        } else {
-            drawCircle(color = leftEyeColor, radius = 2.9f * u, center = leftEyePos)
-            drawCircle(color = rightEyeColor, radius = 2.9f * u, center = rightEyePos)
-        }
-
-        // Bold 'ω' Cat Mouth directly between the eyes
-        val mouthX = cx + 0.5f * u
-        val mouthY = by - 14.2f * u
-        val catMouth = Path().apply {
-            moveTo(mouthX - 4.2f * u, mouthY - 0.5f * u)
-            quadraticBezierTo(mouthX - 2.2f * u, mouthY + 2.4f * u, mouthX, mouthY - 0.3f * u)
-            quadraticBezierTo(mouthX + 2.2f * u, mouthY + 2.4f * u, mouthX + 4.2f * u, mouthY - 0.5f * u)
-        }
-        drawPath(
-            path = catMouth,
-            color = inkBlack,
-            style = Stroke(width = 2.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        // 2 Thick Black Whisker Strokes on Each Cheek (Image 2)
-        val whiskerStroke = 2.6f * u
-        // Left cheek 2 whiskers
-        drawLine(color = inkBlack, start = Offset(cx - 24f * u, by - 20.5f * u), end = Offset(cx - 19f * u, by - 19f * u), strokeWidth = whiskerStroke, cap = StrokeCap.Round)
-        drawLine(color = inkBlack, start = Offset(cx - 24.5f * u, by - 16.5f * u), end = Offset(cx - 19.5f * u, by - 16.5f * u), strokeWidth = whiskerStroke, cap = StrokeCap.Round)
-        // Right cheek 2 whiskers
-        drawLine(color = inkBlack, start = Offset(cx + 19f * u, by - 14.5f * u), end = Offset(cx + 24f * u, by - 14.5f * u), strokeWidth = whiskerStroke, cap = StrokeCap.Round)
-        drawLine(color = inkBlack, start = Offset(cx + 19f * u, by - 11.2f * u), end = Offset(cx + 24f * u, by - 10.2f * u), strokeWidth = whiskerStroke, cap = StrokeCap.Round)
-
-        // 5. All 4 Forward-Facing Paws with Bold Arch Hoods & CORAL-PINK 4-Toe Beans (Image 2!)
-        val pawWave = if (isWalking || isTappedReaction) sin(phase * 2f) * 2.5f * u else 0f
-        val groomLiftY = if (isGrooming) -4.5f * u else 0f
-
-        // Upper-Left Front Paw
-        drawStickerFrontPaw(
-            center = Offset(cx - 21.5f * u, by - 2.5f * u + pawWave),
-            archAngleDeg = 22f,
-            beanColor = pawBeanPink,
-            outlineColor = inkBlack,
-            toeCount = 4,
-            u = u,
-            strokeW = strokeW
-        )
-        // Upper-Right Front Paw (lifts slightly toward face when grooming)
-        drawStickerFrontPaw(
-            center = Offset(cx + 18.0f * u, by + 2.0f * u - pawWave + groomLiftY),
-            archAngleDeg = -18f,
-            beanColor = pawBeanPink,
-            outlineColor = inkBlack,
-            toeCount = 4,
-            u = u,
-            strokeW = strokeW
-        )
-        // Lower-Left Hind Paw
-        drawStickerFrontPaw(
-            center = Offset(cx - 21.5f * u, by + 26.5f * u + scruffStretch - pawWave),
-            archAngleDeg = 10f,
-            beanColor = pawBeanPink,
-            outlineColor = inkBlack,
-            toeCount = 4,
-            u = u,
-            strokeW = strokeW
-        )
-        // Lower-Right Hind Paw
-        drawStickerFrontPaw(
-            center = Offset(cx + 8.5f * u, by + 30.5f * u + scruffStretch + pawWave),
-            archAngleDeg = -8f,
-            beanColor = pawBeanPink,
-            outlineColor = inkBlack,
-            toeCount = 4,
-            u = u,
-            strokeW = strokeW
-        )
-
-        // Occasional carried yarn ball
-        if (carriedToyName != null) {
-            drawCircle(
-                color = Color(0xFFFFA5B8),
-                radius = 6.5f * u,
-                center = Offset(cx, by + 8f * u)
-            )
-            drawCircle(
-                color = inkBlack,
-                radius = 6.5f * u,
-                center = Offset(cx, by + 8f * u),
-                style = Stroke(width = 2.0f * u)
-            )
-        }
+        return
     }
-}
 
-/**
- * Helper to draw the signature forward-facing paw from Reference Images 1 & 2:
- * - Bold black curved arch line framing the top of the paw
- * - 1 large oval main pad + 3 (Dog) or 4 (Cat) round toe bean dots arranged in an arc above it.
- */
-private fun DrawScope.drawStickerFrontPaw(
-    center: Offset,
-    archAngleDeg: Float,
-    beanColor: Color,
-    outlineColor: Color,
-    toeCount: Int,
-    u: Float,
-    strokeW: Float
-) {
-    rotate(degrees = archAngleDeg, pivot = center) {
-        // Bold black semi-circular arch hood around the top of the paw
-        val archRect = Rect(
-            left = center.x - 8.8f * u,
-            top = center.y - 8.5f * u,
-            right = center.x + 8.8f * u,
-            bottom = center.y + 6.5f * u
+    // 2. GROOMING PAW POSE (Image 3: `media_1795846613407_0815526e.jpg`)
+    if (idleActionVariant == 1) {
+        // Upright Brown Tail on Right
+        val tailPath = Path().apply {
+            moveTo(cx + 18f * u, cy + 25f * u)
+            cubicTo(cx + 34f * u, cy + 20f * u, cx + 36f * u, cy - 2f * u, cx + 27f * u, cy - 2f * u)
+            cubicTo(cx + 22f * u, cy - 2f * u, cx + 23f * u, cy + 16f * u, cx + 16f * u, cy + 20f * u)
+            close()
+        }
+        drawPath(tailPath, color = sealBrown)
+        drawPath(tailPath, color = outline, style = stroke)
+
+        // Sitting Cat Body with Brown Gradient Paws at bottom
+        val bodyPath = Path().apply {
+            moveTo(cx - 12f * u, cy - 4f * u)
+            cubicTo(cx - 22f * u, cy + 10f * u, cx - 22f * u, cy + 32f * u, cx - 14f * u, cy + 37f * u)
+            quadraticBezierTo(cx, cy + 40f * u, cx + 16f * u, cy + 36f * u)
+            cubicTo(cx + 24f * u, cy + 30f * u, cx + 20f * u, cy + 6f * u, cx + 11f * u, cy - 5f * u)
+            close()
+        }
+        drawPath(bodyPath, color = creamBody)
+        // Brown socks shading at bottom paws
+        drawOval(
+            brush = Brush.radialGradient(listOf(sealBrown, softBrownFade, Color.Transparent), center = Offset(cx - 3f * u, cy + 33f * u), radius = 16f * u),
+            topLeft = Offset(cx - 19f * u, cy + 21f * u),
+            size = Size(32f * u, 18f * u)
+        )
+        drawPath(bodyPath, color = outline, style = stroke)
+        // Front leg lines & toe notches
+        drawLine(color = outline, start = Offset(cx - 4f * u, cy + 10f * u), end = Offset(cx - 7f * u, cy + 37f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 8f * u, cy + 15f * u), end = Offset(cx + 4f * u, cy + 37f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+
+        // Head tilted slightly while licking paw (Image 3)
+        val headY = cy - 16f * u
+        // Left & Right Seal-Brown Ears
+        val leftEar = Path().apply {
+            moveTo(cx - 17f * u, headY - 8f * u)
+            lineTo(cx - 12f * u, headY - 26f * u)
+            lineTo(cx - 1f * u, headY - 15f * u)
+            close()
+        }
+        val rightEar = Path().apply {
+            moveTo(cx + 4f * u, headY - 14f * u)
+            lineTo(cx + 18f * u, headY - 23f * u)
+            lineTo(cx + 19f * u, headY - 5f * u)
+            close()
+        }
+        drawPath(leftEar, color = sealBrown)
+        drawPath(leftEar, color = outline, style = stroke)
+        drawPath(rightEar, color = sealBrown)
+        drawPath(rightEar, color = outline, style = stroke)
+
+        // Head Oval
+        drawOval(color = creamBody, topLeft = Offset(cx - 21f * u, headY - 15f * u), size = Size(42f * u, 32f * u))
+        // Soft Airbrushed Seal-Brown Muzzle Mask
+        drawOval(
+            brush = Brush.radialGradient(listOf(sealBrown, softBrownFade, Color.Transparent), center = Offset(cx - 2f * u, headY + 3f * u), radius = 13f * u),
+            topLeft = Offset(cx - 15f * u, headY - 7f * u),
+            size = Size(26f * u, 20f * u)
+        )
+        drawOval(color = outline, topLeft = Offset(cx - 21f * u, headY - 15f * u), size = Size(42f * u, 32f * u), style = stroke)
+
+        // Closed Happy Curved Eyes `︶` `︶` (Image 3)
+        drawArc(
+            color = outline, startAngle = 20f, sweepAngle = 140f, useCenter = false,
+            topLeft = Offset(cx - 14f * u, headY - 5f * u), size = Size(7.5f * u, 4.5f * u),
+            style = Stroke(width = 3.0f * u, cap = StrokeCap.Round)
         )
         drawArc(
-            color = outlineColor,
-            startAngle = 192f,
-            sweepAngle = 156f,
-            useCenter = false,
-            topLeft = archRect.topLeft,
-            size = archRect.size,
-            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+            color = outline, startAngle = 20f, sweepAngle = 140f, useCenter = false,
+            topLeft = Offset(cx + 3.5f * u, headY - 3.5f * u), size = Size(7.5f * u, 4.5f * u),
+            style = Stroke(width = 3.0f * u, cap = StrokeCap.Round)
         )
 
-        // Main central palm pad
+        // Pink Tongue Licking Upward from 'ω' Mouth + Raised Seal-Brown Front Paw (Image 3!)
         drawOval(
-            color = beanColor,
-            topLeft = Offset(center.x - 4.2f * u, center.y - 1.2f * u),
-            size = Size(8.4f * u, 6.4f * u)
+            color = Color(0xFFF6A2A8).copy(alpha = alphaMul),
+            topLeft = Offset(cx - 5.5f * u, headY + 3.5f * u),
+            size = Size(5.5f * u, 7.5f * u)
         )
-
-        // Toe bean dots arranged in a curved fan above the main pad
-        if (toeCount == 3) {
-            // 3 toe dots (Reference Image 1: Puppy)
-            val angles = listOf(-38f, 0f, 38f)
-            angles.forEach { deg ->
-                val rad = Math.toRadians((deg - 90f).toDouble())
-                val tx = center.x + cos(rad).toFloat() * 5.2f * u
-                val ty = center.y + 1.4f * u + sin(rad).toFloat() * 5.2f * u
-                drawCircle(
-                    color = beanColor,
-                    radius = 1.45f * u,
-                    center = Offset(tx, ty)
-                )
-            }
-        } else {
-            // 4 toe dots (Reference Image 2: Cat)
-            val angles = listOf(-48f, -16f, 16f, 48f)
-            angles.forEach { deg ->
-                val rad = Math.toRadians((deg - 90f).toDouble())
-                val tx = center.x + cos(rad).toFloat() * 5.6f * u
-                val ty = center.y + 1.6f * u + sin(rad).toFloat() * 5.4f * u
-                drawCircle(
-                    color = beanColor,
-                    radius = 1.55f * u,
-                    center = Offset(tx, ty)
-                )
-            }
+        drawOval(
+            color = outline,
+            topLeft = Offset(cx - 5.5f * u, headY + 3.5f * u),
+            size = Size(5.5f * u, 7.5f * u),
+            style = Stroke(width = 2.4f * u)
+        )
+        // 'ω' mouth above tongue
+        val mouthPath = Path().apply {
+            moveTo(cx - 6.5f * u, headY + 2.5f * u)
+            quadraticBezierTo(cx - 4.2f * u, headY + 5.2f * u, cx - 2.2f * u, headY + 2.5f * u)
+            quadraticBezierTo(cx - 0.2f * u, headY + 5.2f * u, cx + 2.2f * u, headY + 2.5f * u)
         }
+        drawPath(mouthPath, color = outline, style = Stroke(width = 2.6f * u, cap = StrokeCap.Round))
+
+        // Raised Seal-Brown Front Paw curled under chin (Image 3)
+        val groomBob = sin(phase * 3f) * 1.8f * u
+        val raisedPaw = Path().apply {
+            moveTo(cx - 12f * u, headY + 19f * u + groomBob)
+            cubicTo(cx - 22f * u, headY + 18f * u + groomBob, cx - 20f * u, headY + 6f * u + groomBob, cx - 8f * u, headY + 8f * u + groomBob)
+            cubicTo(cx - 1f * u, headY + 9f * u + groomBob, cx - 1f * u, headY + 17f * u + groomBob, cx - 12f * u, headY + 19f * u + groomBob)
+            close()
+        }
+        drawPath(raisedPaw, color = sealBrown)
+        drawPath(raisedPaw, color = outline, style = stroke)
+
+        // 2 Whiskers on each cheek (Image 3)
+        drawLine(color = outline, start = Offset(cx - 27f * u, headY - 3f * u), end = Offset(cx - 18f * u, headY - 1f * u), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx - 28f * u, headY + 1.5f * u), end = Offset(cx - 18f * u, headY + 2f * u), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 15f * u, headY + 2f * u), end = Offset(cx + 25f * u, headY + 3f * u), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 15f * u, headY + 5.5f * u), end = Offset(cx + 25f * u, headY + 8f * u), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+        return
     }
+
+    // 3. FRONT-FACING SITTING SIAMESE CAT POSE (Image 5 Left: `media_1795846639228_88d8b434.jpg`)
+    val tailSway = sin(phase) * 8f
+    rotate(degrees = tailSway, pivot = Offset(cx + 17f * u, cy + 28f * u)) {
+        val tailPath = Path().apply {
+            moveTo(cx + 16f * u, cy + 28f * u)
+            cubicTo(cx + 28f * u, cy + 26f * u, cx + 31f * u, cy + 8f * u, cx + 23f * u, cy + 8f * u)
+            cubicTo(cx + 18f * u, cy + 8f * u, cx + 20f * u, cy + 22f * u, cx + 15f * u, cy + 24f * u)
+            close()
+        }
+        drawPath(tailPath, color = sealBrown)
+        drawPath(tailPath, color = outline, style = stroke)
+    }
+
+    // Sitting Torso with Seal-Brown Sock Gradient at Bottom Paws
+    val sitBody = Path().apply {
+        moveTo(cx - 13f * u, cy - 4f * u)
+        cubicTo(cx - 21f * u, cy + 12f * u, cx - 22f * u, cy + 32f * u, cx - 14f * u, cy + 38f * u)
+        quadraticBezierTo(cx, cy + 40f * u, cx + 14f * u, cy + 38f * u)
+        cubicTo(cx + 22f * u, cy + 32f * u, cx + 21f * u, cy + 12f * u, cx + 13f * u, cy - 4f * u)
+        close()
+    }
+    drawPath(sitBody, color = creamBody)
+    drawOval(
+        brush = Brush.radialGradient(listOf(sealBrown, softBrownFade, Color.Transparent), center = Offset(cx, cy + 34f * u), radius = 19f * u),
+        topLeft = Offset(cx - 19f * u, cy + 22f * u),
+        size = Size(38f * u, 17f * u)
+    )
+    drawPath(sitBody, color = outline, style = stroke)
+
+    // Front leg division lines (Image 5 Left)
+    drawLine(color = outline, start = Offset(cx - 5f * u, cy + 16f * u), end = Offset(cx - 4f * u, cy + 38f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+    drawLine(color = outline, start = Offset(cx + 5f * u, cy + 16f * u), end = Offset(cx + 4f * u, cy + 38f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+    drawLine(color = outline, start = Offset(cx - 12f * u, cy + 24f * u), end = Offset(cx - 10f * u, cy + 37f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+    drawLine(color = outline, start = Offset(cx + 12f * u, cy + 24f * u), end = Offset(cx + 10f * u, cy + 37f * u), strokeWidth = strokeW, cap = StrokeCap.Round)
+
+    // Front Head with Pointed Seal-Brown Ears & Airbrushed Brown Facial Mask (Image 5 Left)
+    val headY = cy - 16f * u
+    val leftEar = Path().apply {
+        moveTo(cx - 18f * u, headY - 7f * u)
+        lineTo(cx - 15f * u, headY - 24f * u)
+        lineTo(cx - 4f * u, headY - 15f * u)
+        close()
+    }
+    val rightEar = Path().apply {
+        moveTo(cx + 18f * u, headY - 7f * u)
+        lineTo(cx + 15f * u, headY - 24f * u)
+        lineTo(cx + 4f * u, headY - 15f * u)
+        close()
+    }
+    drawPath(leftEar, color = sealBrown)
+    drawPath(leftEar, color = outline, style = stroke)
+    drawPath(rightEar, color = sealBrown)
+    drawPath(rightEar, color = outline, style = stroke)
+
+    drawOval(color = creamBody, topLeft = Offset(cx - 20f * u, headY - 15f * u), size = Size(40f * u, 30f * u))
+    // Soft Airbrushed Seal-Brown Center Face Mask
+    drawOval(
+        brush = Brush.radialGradient(listOf(sealBrown, softBrownFade, Color.Transparent), center = Offset(cx, headY + 1f * u), radius = 15f * u),
+        topLeft = Offset(cx - 15f * u, headY - 8f * u),
+        size = Size(30f * u, 19f * u)
+    )
+    drawOval(color = outline, topLeft = Offset(cx - 20f * u, headY - 15f * u), size = Size(40f * u, 30f * u), style = stroke)
+
+    // Round Eyes & Cute 'ω' Mouth inside the brown mask (Image 5 Left)
+    if (isBlinking) {
+        drawLine(color = outline, start = Offset(cx - 10f * u, headY - 1f * u), end = Offset(cx - 5f * u, headY - 1f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 5f * u, headY - 1f * u), end = Offset(cx + 10f * u, headY - 1f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+    } else {
+        drawCircle(color = outline, radius = 2.6f * u, center = Offset(cx - 7.5f * u, headY - 1f * u))
+        drawCircle(color = if (customization.isOddEye) Color(customization.rightEyeColorHex) else outline, radius = 2.6f * u, center = Offset(cx + 7.5f * u, headY - 1f * u))
+    }
+
+    // Nose & 'ω' mouth
+    drawOval(color = outline, topLeft = Offset(cx - 2.0f * u, headY + 0.5f * u), size = Size(4.0f * u, 2.5f * u))
+    val wMouth = Path().apply {
+        moveTo(cx - 4.2f * u, headY + 3.8f * u)
+        quadraticBezierTo(cx - 2.1f * u, headY + 6.0f * u, cx, headY + 3.5f * u)
+        quadraticBezierTo(cx + 2.1f * u, headY + 6.0f * u, cx + 4.2f * u, headY + 3.8f * u)
+    }
+    drawPath(wMouth, color = outline, style = Stroke(width = 2.5f * u, cap = StrokeCap.Round))
+
+    // 3 Whiskers on Each Side (Image 5 Left)
+    for (w in -1..1) {
+        val wy = headY + (w * 3.2f) * u
+        drawLine(color = outline, start = Offset(cx - 25f * u, wy + w * 1.2f * u), end = Offset(cx - 17f * u, wy), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 17f * u, wy), end = Offset(cx + 25f * u, wy + w * 1.2f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawSiameseSideLeg(
+    topX: Float,
+    topY: Float,
+    footX: Float,
+    footY: Float,
+    cream: Color,
+    brown: Color,
+    outline: Color,
+    stroke: Stroke,
+    u: Float
+) {
+    val path = Path().apply {
+        moveTo(topX - 4f * u, topY)
+        lineTo(footX - 4f * u, footY - 4f * u)
+        quadraticBezierTo(footX - 4f * u, footY, footX + 1.5f * u, footY)
+        quadraticBezierTo(footX + 6f * u, footY, footX + 5f * u, footY - 4f * u)
+        lineTo(topX + 4f * u, topY)
+        close()
+    }
+    drawPath(
+        path = path,
+        brush = Brush.verticalGradient(
+            colors = listOf(cream, cream, brown),
+            startY = topY,
+            endY = footY
+        )
+    )
+    drawPath(path, color = outline, style = stroke)
 }
 
 /**
  * ====================================================================================
- * 3. REFERENCE GECKO MODEL (Exact match to uploaded Image 3: `media_1795844772346_c4001dfa.jpg`)
- * - S-curve 3/4 view Harlequin Crested Gecko looking toward the top-right with tail curving to bottom-left.
- * - Colors from Image 3:
- *   * Deep Espresso Outline (`#3A2314`)
- *   * Dark Chocolate Brown Flanks & Limbs (`#5D3A22`)
- *   * Warm Camel-Tan Dorsal Back & Snout (`#D2A679`) with a darker diamond/teardrop crown mark (`#A3784E`)
- *   * Pale Butter-Cream Lateral Wave & Tail Stripe (`#F6E4A2`) with organic harlequin mottled spots
- *   * Large Ice-Blue Almond Eye (`#B7DCF0`) with a sharp vertical black slit pupil!
- *   * Splayed limbs with 4-5 rounded toes with dark brown tips.
+ * 3. TOP-DOWN HARLEQUIN GECKO SHEET MODEL (Image 1: `media_1795846193436_c0ec3050.jpg`)
+ * - Vertical top-down view facing upward with bold black outline (`#18110D`).
+ * - Bulging ice-blue eyes (`#C4E0F2`) with vertical black slit pupils protruding from both sides of the head,
+ *   plus 2 tiny nostrils at the snout tip and spiky cheek crests.
+ * - Warm tan diamond patch on the center of the head (`#B48962`), pale cream body (`#F5E6C8`),
+ *   and two wavy longitudinal chocolate-brown dorsal stripes (`#84583B`) running down the back + scattered spots.
+ * - 4 splayed legs with 5 rounded toes each (with darker brown toe tips & bands) and `((` motion arcs when crawling.
+ * - Pose B (Right gecko in Image 1): Pink curled tongue licking over the snout tip with 3 radiating lines!
  * ====================================================================================
  */
-private fun DrawScope.drawReferenceGeckoModel(
+private fun DrawScope.drawTopDownGeckoSheetModel(
     cx: Float,
     cy: Float,
     u: Float,
     customization: PetCustomization,
-    dorsalTanColor: Color,
+    creamBase: Color,
     phase: Float,
     isWalking: Boolean,
     isBlinking: Boolean,
-    isLickingEye: Boolean,
     isTappedReaction: Boolean,
     isScruffDragged: Boolean,
-    carriedToyName: String?,
-    alphaMul: Float,
-    facingDirection: Float
+    idleActionVariant: Int,
+    alphaMul: Float
 ) {
-    val espressoOutline = Color(0xFF3A2314).copy(alpha = alphaMul)
-    val darkFlankBrown = Color(0xFF5D3A22).copy(alpha = alphaMul)
-    val paleCreamYellow = Color(0xFFF6E4A2).copy(alpha = alphaMul)
-    val crownPatchTan = Color(
-        red = (dorsalTanColor.red * 0.78f).coerceIn(0f, 1f),
-        green = (dorsalTanColor.green * 0.74f).coerceIn(0f, 1f),
-        blue = (dorsalTanColor.blue * 0.68f).coerceIn(0f, 1f),
-        alpha = alphaMul
+    val outline = Color(0xFF18110D).copy(alpha = alphaMul)
+    val cream = creamBase.copy(alpha = alphaMul)
+    val patternBrown = Color(0xFF84583B).copy(alpha = alphaMul)
+    val headDiamondTan = Color(0xFFB48962).copy(alpha = alphaMul)
+    val iceBlueEye = if (customization.isOddEye) Color(0xFF8BE8C8).copy(alpha = alphaMul) else Color(0xFFC4E0F2).copy(alpha = alphaMul)
+    val strokeW = 3.2f * u
+    val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    val isLickingPose = isTappedReaction || idleActionVariant == 2 || idleActionVariant == 1
+    val sWave = sin(phase * (if (isWalking) 3f else 1.2f)) * (if (isWalking) 3.5f * u else 1.2f * u)
+    val gait = if (isWalking) sin(phase * 3f) * 4.5f * u else 0f
+
+    // 1. 4 Splayed Gecko Limbs with 5 Rounded Toes & Brown Knee Patches (Image 1)
+    // Upper-Left Front Limb
+    drawTopDownGeckoLimb(
+        shoulder = Offset(cx - 11f * u, cy - 12f * u),
+        elbow = Offset(cx - 21f * u, cy - 14f * u - gait),
+        hand = Offset(cx - 24f * u, cy - 22f * u - gait),
+        cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
+        baseAngleDeg = -125f, u = u
     )
-    val iceBlueEye = if (customization.isOddEye) Color(0xFF8BE8C8).copy(alpha = alphaMul) else Color(0xFFB7DCF0).copy(alpha = alphaMul)
-
-    val outlineStroke = Stroke(width = 3.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val sWave = sin(phase * (if (isWalking) 3f else 1.5f)) * (if (isWalking) 4.0f * u else 1.6f * u)
-    val limbWalk = if (isWalking) sin(phase * 3f) * 3.5f * u else 0f
-
-    // 1. Splayed Reptile Limbs with 4-5 Rounded Toes & Dark Brown Mottled Markings (Image 3)
-    // Left Hind Leg (extending middle-left)
-    drawReferenceGeckoLimb(
-        hip = Offset(cx - 17f * u, cy + 1f * u - sWave * 0.4f),
-        knee = Offset(cx - 28f * u, cy - 8f * u + limbWalk),
-        foot = Offset(cx - 33f * u, cy + 1f * u + limbWalk),
-        baseColor = paleCreamYellow,
-        mottleColor = darkFlankBrown,
-        outlineColor = espressoOutline,
-        toeAngles = listOf(155f, 185f, 215f, 245f),
-        u = u,
-        stroke = outlineStroke
+    // Upper-Right Front Limb
+    drawTopDownGeckoLimb(
+        shoulder = Offset(cx + 11f * u, cy - 10f * u),
+        elbow = Offset(cx + 20f * u, cy - 8f * u + gait),
+        hand = Offset(cx + 25f * u, cy - 12f * u + gait),
+        cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
+        baseAngleDeg = -20f, u = u
     )
-
-    // Right Hind Leg (extending down-center with knee bend and 5 splayed toes, exact match to Image 3!)
-    drawReferenceGeckoLimb(
-        hip = Offset(cx - 9f * u, cy + 5f * u + sWave * 0.3f),
-        knee = Offset(cx + 2f * u, cy + 10f * u - limbWalk),
-        foot = Offset(cx + 6f * u, cy + 20f * u - limbWalk),
-        baseColor = paleCreamYellow,
-        mottleColor = darkFlankBrown,
-        outlineColor = espressoOutline,
-        toeAngles = listOf(130f, 90f, 50f, 15f, -20f),
-        u = u,
-        stroke = outlineStroke
+    // Lower-Left Hind Limb
+    drawTopDownGeckoLimb(
+        shoulder = Offset(cx - 10f * u, cy + 9f * u),
+        elbow = Offset(cx - 20f * u, cy + 5f * u + gait),
+        hand = Offset(cx - 25f * u, cy + 12f * u + gait),
+        cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
+        baseAngleDeg = 155f, u = u
     )
-
-    // Right Front Leg (tucked under chest/neck with dark brown arm & 3-4 cute toes)
-    drawReferenceGeckoLimb(
-        hip = Offset(cx + 5f * u, cy - 11f * u + sWave * 0.3f),
-        knee = Offset(cx + 9f * u, cy - 4f * u + limbWalk),
-        foot = Offset(cx + 15f * u, cy - 6f * u + limbWalk),
-        baseColor = darkFlankBrown,
-        mottleColor = darkFlankBrown,
-        outlineColor = espressoOutline,
-        toeAngles = listOf(75f, 35f, -5f, -40f),
-        u = u,
-        stroke = outlineStroke
+    // Lower-Right Hind Limb
+    drawTopDownGeckoLimb(
+        shoulder = Offset(cx + 10f * u, cy + 10f * u),
+        elbow = Offset(cx + 20f * u, cy + 8f * u - gait),
+        hand = Offset(cx + 24f * u, cy + 16f * u - gait),
+        cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
+        baseAngleDeg = 45f, u = u
     )
 
-    // Top-left Front Shoulder/Hand peeking behind neck (Image 3)
-    val backShoulder = Path().apply {
-        moveTo(cx + 2f * u, cy - 26f * u)
-        cubicTo(cx + 3f * u, cy - 33f * u, cx + 11f * u, cy - 33f * u, cx + 15f * u, cy - 28f * u)
-        close()
-    }
-    drawPath(backShoulder, color = paleCreamYellow)
-    drawPath(backShoulder, color = espressoOutline, style = outlineStroke)
-
-    // 2. Main S-Curve Gecko Body & Sweeping Curved Tail Path (Image 3 silhouette)
-    val geckoBodyPath = Path().apply {
-        // Start at pointed snout tip on top-right
-        moveTo(cx + 42f * u, cy - 18f * u + sWave * 0.3f)
-        // Lower jaw & throat curve
-        cubicTo(
-            cx + 41f * u, cy - 11f * u + sWave * 0.3f,
-            cx + 26f * u, cy - 8f * u + sWave * 0.3f,
-            cx + 14f * u, cy - 12f * u + sWave * 0.3f
-        )
-        // Chest & belly arch down toward pelvis
-        cubicTo(
-            cx + 2f * u, cy - 8f * u,
-            cx - 5f * u, cy - 1f * u,
-            cx - 14f * u, cy + 7f * u - sWave * 0.4f
-        )
-        // Inner right curve of sweeping tail down to bottom-left tip
-        cubicTo(
-            cx - 26f * u, cy + 16f * u,
-            cx - 34f * u, cy + 32f * u + sWave * 0.5f,
-            cx - 20f * u, cy + 41f * u + sWave * 0.5f
-        )
-        // Rounded tail tip at bottom
-        quadraticBezierTo(
-            cx - 15f * u, cy + 43f * u + sWave * 0.5f,
-            cx - 23f * u, cy + 43f * u + sWave * 0.5f
-        )
-        // Outer left curve of tail sweeping up through back spine
-        cubicTo(
-            cx - 42f * u, cy + 37f * u + sWave * 0.5f,
-            cx - 36f * u, cy + 12f * u,
-            cx - 21f * u, cy - 6f * u - sWave * 0.4f
-        )
-        // Dorsal spine arch up to back of head
-        cubicTo(
-            cx - 12f * u, cy - 18f * u,
-            cx + 1f * u, cy - 25f * u,
-            cx + 14f * u, cy - 28f * u + sWave * 0.3f
-        )
-        // Top of head & brow bulge
-        cubicTo(
-            cx + 20f * u, cy - 32f * u + sWave * 0.3f,
-            cx + 26f * u, cy - 31f * u + sWave * 0.3f,
-            cx + 30f * u, cy - 27f * u + sWave * 0.3f
-        )
-        // Brow bump & slope down to snout tip
-        quadraticBezierTo(cx + 32f * u, cy - 31f * u + sWave * 0.3f, cx + 34f * u, cy - 25f * u + sWave * 0.3f)
-        quadraticBezierTo(cx + 43f * u, cy - 22f * u + sWave * 0.3f, cx + 42f * u, cy - 18f * u + sWave * 0.3f)
-        close()
+    // Motion arcs `((` beside front-left hand & back-right foot when crawling (Left gecko in Image 1!)
+    if (isWalking) {
+        drawMotionDoubleArc(center = Offset(cx - 34f * u, cy - 22f * u - gait), u = u, color = outline)
+        drawMotionDoubleArc(center = Offset(cx + 34f * u, cy + 15f * u - gait), u = u, color = outline, flipRight = true)
     }
 
-    // Base fill: Pale Butter-Cream Lateral & Tail tone
-    drawPath(geckoBodyPath, color = paleCreamYellow)
+    // 2. Bulging Ice-Blue Lateral Eyes with Vertical Slit Pupils on Both Sides of Head (Image 1!)
+    val leftEyeCenter = Offset(cx - 11.5f * u, cy - 29f * u)
+    val rightEyeCenter = Offset(cx + 11.5f * u, cy - 29f * u)
 
-    // 3. Camel-Tan Dorsal Back Band & Head Fill (Upper half of body & head, Image 3)
-    val dorsalTanPath = Path().apply {
-        moveTo(cx + 42f * u, cy - 18f * u + sWave * 0.3f)
-        cubicTo(
-            cx + 32f * u, cy - 14f * u + sWave * 0.3f,
-            cx + 18f * u, cy - 16f * u + sWave * 0.3f,
-            cx + 10f * u, cy - 20f * u + sWave * 0.3f
-        )
-        cubicTo(
-            cx - 2f * u, cy - 16f * u,
-            cx - 14f * u, cy - 5f * u,
-            cx - 24f * u, cy + 7f * u - sWave * 0.4f
-        )
-        cubicTo(
-            cx - 15f * u, cy - 14f * u,
-            cx + 1f * u, cy - 25f * u,
-            cx + 14f * u, cy - 28f * u + sWave * 0.3f
-        )
-        cubicTo(
-            cx + 22f * u, cy - 32f * u + sWave * 0.3f,
-            cx + 32f * u, cy - 28f * u + sWave * 0.3f,
-            cx + 42f * u, cy - 18f * u + sWave * 0.3f
-        )
-        close()
-    }
-    drawPath(dorsalTanPath, color = dorsalTanColor.copy(alpha = alphaMul))
-
-    // 4. Rich Dark Espresso-Brown Flank & Lower Jaw Stripe (Image 3 harlequin pattern)
-    val darkFlankPath = Path().apply {
-        moveTo(cx + 41f * u, cy - 16f * u + sWave * 0.3f)
-        cubicTo(
-            cx + 35f * u, cy - 11f * u + sWave * 0.3f,
-            cx + 22f * u, cy - 9f * u + sWave * 0.3f,
-            cx + 13f * u, cy - 13f * u + sWave * 0.3f
-        )
-        cubicTo(
-            cx + 2f * u, cy - 10f * u,
-            cx - 8f * u, cy + 1f * u,
-            cx - 24f * u, cy + 15f * u - sWave * 0.3f
-        )
-        cubicTo(
-            cx - 15f * u, cy + 2f * u,
-            cx - 5f * u, cy - 12f * u,
-            cx + 9f * u, cy - 17f * u + sWave * 0.3f
-        )
-        cubicTo(
-            cx + 18f * u, cy - 13f * u + sWave * 0.3f,
-            cx + 30f * u, cy - 13f * u + sWave * 0.3f,
-            cx + 41f * u, cy - 16f * u + sWave * 0.3f
-        )
-        close()
-    }
-    drawPath(darkFlankPath, color = darkFlankBrown)
-
-    // Harlequin mottled spots along lower back & tail (exact details from Image 3)
-    val spotCount = customization.spotPatternCount.coerceAtLeast(1)
-    drawCircle(color = darkFlankBrown, radius = 2.6f * u, center = Offset(cx - 14f * u, cy - 11f * u))
-    if (spotCount >= 2) {
-        drawOval(color = darkFlankBrown, topLeft = Offset(cx - 24f * u, cy - 1f * u), size = Size(4.2f * u, 3.0f * u))
-        drawOval(color = darkFlankBrown, topLeft = Offset(cx - 25.5f * u, cy + 3f * u), size = Size(3.6f * u, 2.6f * u))
-    }
-    if (spotCount >= 3) {
-        drawCircle(color = darkFlankBrown, radius = 1.8f * u, center = Offset(cx - 26f * u, cy + 7.5f * u))
-    }
-
-    // Darker Diamond/Triangle Crown Patch on top of Gecko Snout (Image 3)
-    val crownPatch = Path().apply {
-        moveTo(cx + 22f * u, cy - 26f * u + sWave * 0.3f)
-        lineTo(cx + 33f * u, cy - 22f * u + sWave * 0.3f)
-        lineTo(cx + 24f * u, cy - 19f * u + sWave * 0.3f)
-        close()
-    }
-    drawPath(crownPatch, color = crownPatchTan)
-
-    // Outer Bold Espresso Contour Outline
-    drawPath(geckoBodyPath, color = espressoOutline, style = outlineStroke)
-
-    // 5. Large Ice-Blue Almond Reptile Eye with Vertical Black Slit Pupil (Exact match to Image 3!)
-    val eyeCenter = Offset(cx + 25.5f * u, cy - 16.5f * u + sWave * 0.3f)
-    if (isBlinking) {
-        drawLine(
-            color = espressoOutline,
-            start = Offset(eyeCenter.x - 3.8f * u, eyeCenter.y),
-            end = Offset(eyeCenter.x + 3.8f * u, eyeCenter.y),
-            strokeWidth = 2.4f * u,
-            cap = StrokeCap.Round
-        )
-    } else {
-        // Ice-blue almond eye fill
-        drawOval(
-            color = iceBlueEye,
-            topLeft = Offset(eyeCenter.x - 4.0f * u, eyeCenter.y - 2.8f * u),
-            size = Size(8.0f * u, 5.6f * u)
-        )
-        // Vertical black slit pupil
-        drawOval(
-            color = Color(0xFF101418).copy(alpha = alphaMul),
-            topLeft = Offset(eyeCenter.x - 1.0f * u, eyeCenter.y - 2.3f * u),
-            size = Size(2.0f * u, 4.6f * u)
-        )
-        // Dark brown almond eye outline
-        drawOval(
-            color = espressoOutline,
-            topLeft = Offset(eyeCenter.x - 4.0f * u, eyeCenter.y - 2.8f * u),
-            size = Size(8.0f * u, 5.6f * u),
-            style = Stroke(width = 1.8f * u)
-        )
-    }
-
-    // 6. Signature Gecko Action: Pink Tongue extending out to lick its Ice-Blue Eyeball!
-    if (isLickingEye || isTappedReaction) {
-        val lickT = (sin(phase * 3f) + 1f) / 2f
-        val mouthTip = Offset(cx + 34f * u, cy - 13f * u + sWave * 0.3f)
-        val tongueEnd = Offset(
-            x = mouthTip.x + (eyeCenter.x - mouthTip.x) * (0.45f + 0.55f * lickT),
-            y = mouthTip.y + (eyeCenter.y - mouthTip.y) * (0.45f + 0.55f * lickT)
-        )
-        val tonguePath = Path().apply {
-            moveTo(mouthTip.x, mouthTip.y)
-            quadraticBezierTo(cx + 33f * u, cy - 18f * u + sWave * 0.3f, tongueEnd.x, tongueEnd.y)
+    rotate(degrees = -22f, pivot = leftEyeCenter) {
+        drawOval(color = iceBlueEye, topLeft = Offset(leftEyeCenter.x - 3.2f * u, leftEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u))
+        if (!isBlinking) {
+            drawOval(color = outline, topLeft = Offset(leftEyeCenter.x - 1.0f * u, leftEyeCenter.y - 3.2f * u), size = Size(2.0f * u, 6.4f * u))
         }
-        drawPath(
-            path = tonguePath,
-            color = Color(0xFFFF7A95).copy(alpha = alphaMul),
-            style = Stroke(width = 3.2f * u, cap = StrokeCap.Round)
-        )
-        drawCircle(
-            color = Color(0xFFFF5E7E).copy(alpha = alphaMul),
-            radius = 2.2f * u,
-            center = tongueEnd
-        )
+        drawOval(color = outline, topLeft = Offset(leftEyeCenter.x - 3.2f * u, leftEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u), style = stroke)
     }
-}
-
-private fun DrawScope.drawReferenceGeckoLimb(
-    hip: Offset,
-    knee: Offset,
-    foot: Offset,
-    baseColor: Color,
-    mottleColor: Color,
-    outlineColor: Color,
-    toeAngles: List<Float>,
-    u: Float,
-    stroke: Stroke
-) {
-    // Limb bone segments
-    val limbPath = Path().apply {
-        moveTo(hip.x, hip.y)
-        quadraticBezierTo(knee.x, knee.y, foot.x, foot.y)
+    rotate(degrees = 22f, pivot = rightEyeCenter) {
+        drawOval(color = iceBlueEye, topLeft = Offset(rightEyeCenter.x - 3.2f * u, rightEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u))
+        if (!isBlinking) {
+            drawOval(color = outline, topLeft = Offset(rightEyeCenter.x - 1.0f * u, rightEyeCenter.y - 3.2f * u), size = Size(2.0f * u, 6.4f * u))
+        }
+        drawOval(color = outline, topLeft = Offset(rightEyeCenter.x - 3.2f * u, rightEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u), style = stroke)
     }
-    drawPath(limbPath, color = outlineColor, style = Stroke(width = 9.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(limbPath, color = baseColor, style = Stroke(width = 6.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    // Mottled brown knee stripe
-    drawCircle(color = mottleColor, radius = 2.6f * u, center = knee)
 
-    // Splayed rounded gecko toes with dark brown tips
-    toeAngles.forEach { angleDeg ->
-        val rad = Math.toRadians(angleDeg.toDouble())
-        val tipX = foot.x + cos(rad).toFloat() * 5.8f * u
-        val tipY = foot.y + sin(rad).toFloat() * 5.8f * u
-        drawLine(
-            color = outlineColor,
-            start = foot,
-            end = Offset(tipX, tipY),
-            strokeWidth = 4.6f * u,
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color = mottleColor,
-            start = foot,
-            end = Offset(tipX, tipY),
-            strokeWidth = 2.4f * u,
-            cap = StrokeCap.Round
-        )
+    // 3. Pink Curled Tongue at Snout Tip + 3 Action Lines (Right gecko in Image 1!)
+    if (isLickingPose) {
+        val tonguePath = Path().apply {
+            moveTo(cx - 1f * u, cy - 41f * u)
+            cubicTo(cx + 1f * u, cy - 49f * u, cx + 11f * u, cy - 47f * u, cx + 8f * u, cy - 38f * u)
+            close()
+        }
+        drawPath(tonguePath, color = Color(0xFFF38397).copy(alpha = alphaMul))
+        drawPath(tonguePath, color = outline, style = Stroke(width = 2.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+        // 3 Radiating action lines next to tongue (Image 1 Right)
+        drawLine(color = outline, start = Offset(cx + 14f * u, cy - 45f * u), end = Offset(cx + 19f * u, cy - 50f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 16f * u, cy - 42f * u), end = Offset(cx + 23f * u, cy - 44f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+        drawLine(color = outline, start = Offset(cx + 16f * u, cy - 39f * u), end = Offset(cx + 23f * u, cy - 39f * u), strokeWidth = 2.5f * u, cap = StrokeCap.Round)
     }
-}
 
-private fun DrawScope.drawHeartParticle(center: Offset, size: Float, color: Color) {
-    val path = Path().apply {
-        moveTo(center.x, center.y + size * 0.35f)
-        cubicTo(
-            center.x - size, center.y - size * 0.35f,
-            center.x - size * 0.5f, center.y - size,
-            center.x, center.y - size * 0.4f
-        )
-        cubicTo(
-            center.x + size * 0.5f, center.y - size,
-            center.x + size, center.y - size * 0.35f,
-            center.x, center.y + size * 0.35f
-        )
+    // 4. Unified Vertical Top-Down Gecko Head + Spiky Cheek Crests + Torso + S-Curve Tail Path (Image 1)
+    val geckoPath = Path().apply {
+        // Snout tip at top
+        moveTo(cx, cy - 42f * u)
+        cubicTo(cx + 7f * u, cy - 42f * u, cx + 11f * u, cy - 34f * u, cx + 13f * u, cy - 24f * u)
+        // Right spiky cheek crest (2 small spikes)
+        lineTo(cx + 15.5f * u, cy - 23f * u)
+        lineTo(cx + 13f * u, cy - 20.5f * u)
+        lineTo(cx + 15f * u, cy - 19f * u)
+        lineTo(cx + 11f * u, cy - 16f * u)
+        // Right torso flank
+        cubicTo(cx + 14f * u + sWave * 0.4f, cy - 4f * u, cx + 14f * u - sWave * 0.4f, cy + 8f * u, cx + 7f * u, cy + 16f * u)
+        // Right side of S-curve tail down to bottom hook tip
+        cubicTo(cx + 3f * u, cy + 28f * u, cx - 18f * u + sWave, cy + 37f * u, cx - 10f * u + sWave, cy + 45f * u)
+        quadraticBezierTo(cx - 7f * u + sWave, cy + 47f * u, cx - 12f * u + sWave, cy + 46f * u)
+        // Left side of S-curve tail sweeping back up to left hip
+        cubicTo(cx - 26f * u + sWave, cy + 40f * u, cx - 8f * u, cy + 26f * u, cx - 7f * u, cy + 16f * u)
+        // Left torso flank
+        cubicTo(cx - 14f * u - sWave * 0.4f, cy + 8f * u, cx - 14f * u + sWave * 0.4f, cy - 4f * u, cx - 11f * u, cy - 16f * u)
+        // Left spiky cheek crest (2 small spikes)
+        lineTo(cx - 15f * u, cy - 19f * u)
+        lineTo(cx - 13f * u, cy - 20.5f * u)
+        lineTo(cx - 15.5f * u, cy - 23f * u)
+        lineTo(cx - 13f * u, cy - 24f * u)
+        cubicTo(cx - 11f * u, cy - 34f * u, cx - 7f * u, cy - 42f * u, cx, cy - 42f * u)
         close()
     }
-    drawPath(path = path, color = color, style = Fill)
+
+    drawPath(geckoPath, color = cream)
+
+    // 5. Head Tan Diamond Patch & Wavy Longitudinal Dorsal Stripes (Image 1 exact markings!)
+    val headPatch = Path().apply {
+        moveTo(cx, cy - 36f * u)
+        cubicTo(cx + 8f * u, cy - 31f * u, cx + 9f * u, cy - 22f * u, cx, cy - 15f * u)
+        cubicTo(cx - 9f * u, cy - 22f * u, cx - 8f * u, cy - 31f * u, cx, cy - 36f * u)
+        close()
+    }
+    drawPath(headPatch, color = headDiamondTan)
+
+    // Left & Right Wavy Chocolate-Brown Dorsal Stripes running down the back
+    val leftWavyStripe = Path().apply {
+        moveTo(cx - 5f * u, cy - 16f * u)
+        cubicTo(cx - 10f * u, cy - 8f * u, cx - 3f * u, cy - 2f * u, cx - 8f * u, cy + 5f * u)
+        cubicTo(cx - 11f * u, cy + 10f * u, cx - 4f * u, cy + 14f * u, cx - 4f * u, cy + 21f * u)
+    }
+    val rightWavyStripe = Path().apply {
+        moveTo(cx + 5f * u, cy - 16f * u)
+        cubicTo(cx + 10f * u, cy - 8f * u, cx + 3f * u, cy - 2f * u, cx + 8f * u, cy + 5f * u)
+        cubicTo(cx + 11f * u, cy + 10f * u, cx + 4f * u, cy + 14f * u, cx + 3f * u, cy + 19f * u)
+    }
+    drawPath(leftWavyStripe, color = patternBrown, style = Stroke(width = 4.6f * u, cap = StrokeCap.Round))
+    drawPath(rightWavyStripe, color = patternBrown, style = Stroke(width = 4.6f * u, cap = StrokeCap.Round))
+
+    // Tail & Back Mottled Brown Spots
+    for (s in 0..customization.spotPatternCount) {
+        drawCircle(color = patternBrown, radius = 1.9f * u, center = Offset(cx, cy + (-8f + s * 6.5f) * u))
+    }
+    drawOval(color = patternBrown, topLeft = Offset(cx - 6f * u, cy + 25f * u), size = Size(4.5f * u, 3.2f * u))
+
+    // 2 Tiny Nostrils at Snout Tip (Image 1)
+    drawCircle(color = outline, radius = 1.0f * u, center = Offset(cx - 2.4f * u, cy - 38.5f * u))
+    drawCircle(color = outline, radius = 1.0f * u, center = Offset(cx + 2.4f * u, cy - 38.5f * u))
+
+    // Outer Bold Black Gecko Contour Outline
+    drawPath(geckoPath, color = outline, style = stroke)
+}
+
+private fun DrawScope.drawTopDownGeckoLimb(
+    shoulder: Offset,
+    elbow: Offset,
+    hand: Offset,
+    cream: Color,
+    brown: Color,
+    outline: Color,
+    stroke: Stroke,
+    baseAngleDeg: Float,
+    u: Float
+) {
+    val armPath = Path().apply {
+        moveTo(shoulder.x, shoulder.y)
+        quadraticBezierTo(elbow.x, elbow.y, hand.x, hand.y)
+    }
+    drawPath(armPath, color = outline, style = Stroke(width = 9.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(armPath, color = cream, style = Stroke(width = 5.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    // Brown band on elbow
+    drawCircle(color = brown, radius = 2.8f * u, center = elbow)
+
+    // 5 Rounded Splayed Gecko Toes (Image 1)
+    val fanOffsets = listOf(-56f, -28f, 0f, 28f, 56f)
+    fanOffsets.forEach { offsetDeg ->
+        val rad = Math.toRadians((baseAngleDeg + offsetDeg).toDouble())
+        val tip = Offset(hand.x + cos(rad).toFloat() * 5.6f * u, hand.y + sin(rad).toFloat() * 5.6f * u)
+        drawLine(color = outline, start = hand, end = tip, strokeWidth = 5.0f * u, cap = StrokeCap.Round)
+        drawLine(color = cream, start = hand, end = tip, strokeWidth = 2.5f * u, cap = StrokeCap.Round)
+        drawCircle(color = brown, radius = 1.2f * u, center = tip)
+    }
+}
+
+private fun DrawScope.drawMotionDoubleArc(
+    center: Offset,
+    u: Float,
+    color: Color,
+    flipRight: Boolean = false
+) {
+    val startAngle = if (flipRight) -40f else 140f
+    drawArc(
+        color = color,
+        startAngle = startAngle,
+        sweepAngle = 80f,
+        useCenter = false,
+        topLeft = Offset(center.x - 4f * u, center.y - 5f * u),
+        size = Size(8f * u, 10f * u),
+        style = Stroke(width = 2.2f * u, cap = StrokeCap.Round)
+    )
+    val outerShift = if (flipRight) 3.5f * u else -3.5f * u
+    drawArc(
+        color = color,
+        startAngle = startAngle,
+        sweepAngle = 80f,
+        useCenter = false,
+        topLeft = Offset(center.x - 4f * u + outerShift, center.y - 6.5f * u),
+        size = Size(8f * u, 13f * u),
+        style = Stroke(width = 2.2f * u, cap = StrokeCap.Round)
+    )
 }

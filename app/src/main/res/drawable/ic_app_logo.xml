@@ -4,32 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Warm Cream Background matching uploaded heart image (#FAF6ED) -->
     <path
-        android:fillColor="#FFF8EE"
+        android:fillColor="#FAF6ED"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Cute Minimal Matte Clay Puppy Icon -->
+    <!-- Bold Dark Espresso-Brown Heart Outer Contour (#26160C) -->
     <path
-        android:fillColor="#F4C542"
-        android:pathData="M24,42 C18,45 16,60 22,68 C27,72 33,65 34,52 Z" />
+        android:fillColor="#26160C"
+        android:pathData="M54,84 C51,84 22,66 22,42 C22,27 34,20 45,23 C50,24.5 53,28 54,31 C55,28 58,24.5 63,23 C74,20 86,27 86,42 C86,66 57,84 54,84 Z" />
+    <!-- Coral-Salmon Pink Inner Heart Fill (#FF8B7B) -->
     <path
-        android:fillColor="#F4C542"
-        android:pathData="M84,42 C90,45 92,60 86,68 C81,72 75,65 74,52 Z" />
-    <path
-        android:fillColor="#FFFDF9"
-        android:pathData="M30,45 C30,30 78,30 78,45 C80,68 74,78 54,78 C34,78 28,68 30,45 Z" />
-    <path
-        android:fillColor="#221E1D"
-        android:pathData="M43,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
-    <path
-        android:fillColor="#221E1D"
-        android:pathData="M58,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
-    <path
-        android:fillColor="#3A2E2B"
-        android:pathData="M50,60 C50,57 58,57 58,60 C58,63 50,63 50,60 Z" />
-    <path
-        android:fillColor="#F4C542"
-        android:pathData="M36,74 L72,74 C74,74 74,80 72,80 L36,80 C34,80 34,74 36,74 Z" />
-    <path
-        android:fillColor="#D4DCE2"
-        android:pathData="M50,81 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+        android:fillColor="#FF8B7B"
+        android:pathData="M54,74.5 C51.5,73 30.5,58.5 30.5,42.5 C30.5,33 38.5,28.5 45.5,31 C49.5,32.5 52,36 54,39 C56,36 58.5,32.5 62.5,31 C69.5,28.5 77.5,33 77.5,42.5 C77.5,58.5 56.5,73 54,74.5 Z" />
 </vector>

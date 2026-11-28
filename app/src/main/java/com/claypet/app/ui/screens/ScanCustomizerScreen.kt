@@ -34,6 +34,7 @@ fun ScanCustomizerScreen(
     onSelectSpecies: (PetSpecies) -> Unit
 ) {
     var turntableAngle by remember { mutableFloatStateOf(0f) }
+    var previewPoseIndex by remember { mutableIntStateOf(0) } // 0: 앉기, 1: 걷기, 2: 그루밍/뒤돌아보기, 3: 짖기/야옹/낼름
 
     Column(
         modifier = Modifier
@@ -107,23 +108,43 @@ fun ScanCustomizerScreen(
                     ClayPet3DCanvas(
                         customization = customization,
                         modifier = Modifier.size(152.dp),
-                        isWalking = false,
-                        turntableAngleDeg = turntableAngle
+                        isWalking = previewPoseIndex == 1,
+                        turntableAngleDeg = turntableAngle,
+                        idleActionVariant = when (previewPoseIndex) {
+                            2 -> 1
+                            3 -> 2
+                            else -> 0
+                        }
                     )
                 }
 
-                Slider(
-                    value = turntableAngle,
-                    onValueChange = { turntableAngle = it },
-                    valueRange = -45f..45f,
-                    modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .height(28.dp),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFFF4C542),
-                        activeTrackColor = Color(0xFFF4C542)
-                    )
-                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Pose Preview Selector Pills (앉기 / 걷기 / 그루밍·돌아보기 / 짖기·야옹·혀낼름)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("기본 자세", "걷는 모습", "특기 모션 1", "특기 모션 2").forEachIndexed { idx, label ->
+                        val selected = previewPoseIndex == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) Color(0xFF2B221C) else Color(0xFFF3EEE6))
+                                .clickable { previewPoseIndex = idx }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else Color(0xFF6E6257)
+                            )
+                        }
+                    }
+                }
             }
         }
 

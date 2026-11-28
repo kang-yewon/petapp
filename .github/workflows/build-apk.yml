@@ -34,19 +34,19 @@ jobs:
 
       - name: Rename APK for easy download
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ./ClayPet-AR-Overlay-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ./minipet-debug.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ClayPet-AR-Overlay-APK
-          path: ./ClayPet-AR-Overlay-debug.apk
+          name: minipet-APK
+          path: ./minipet-debug.apk
 
       - name: Publish APK to Latest Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: "ClayPet 3D Screen Overlay & Mini Room v1.0.${{ github.run_number }}"
-          body: "AR/3D 반려동물 스캔·미니룸·스마트 화면 오버레이 앱 (강아지, 고양이, 도마뱀) 안드로이드 APK 빌드입니다."
-          files: ./ClayPet-AR-Overlay-debug.apk
+          name: "minipet v1.0.${{ github.run_number }}"
+          body: "minipet 반려동물 육성 · 전용 미니 룸 · 화면 오버레이 안드로이드 앱 APK 빌드입니다."
+          files: ./minipet-debug.apk

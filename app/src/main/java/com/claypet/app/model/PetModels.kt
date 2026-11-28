@@ -311,22 +311,22 @@ object PetRepository {
     fun accentPaletteFor(species: PetSpecies, index: Int): Color {
         return when (species) {
             PetSpecies.DOG -> when (index % 4) {
-                0 -> Color(0xFFF6CFA0) // Reference Warm Peach-Apricot Tan Puppy
-                1 -> Color(0xFFE8B478) // Honey Biscuit Gold
-                2 -> Color(0xFFF7E7CE) // Creamy Milk Tea
-                else -> Color(0xFFD9A384) // Cinnamon Cocoa
+                0 -> Color(0xFFFFE5B4) // Reference Cream-Golden Retriever Puppy
+                1 -> Color(0xFFF3C68F) // Warm Apricot Gold
+                2 -> Color(0xFFFFF3DC) // Ivory Cream Puppy
+                else -> Color(0xFFD9A679) // Caramel Biscuit Puppy
             }
             PetSpecies.CAT -> when (index % 4) {
-                0 -> Color(0xFFFFF8E8) // Reference Warm Cream-Ivory Cat with Tan Stripes
-                1 -> Color(0xFFFCE4C4) // Butter Cheese Cream
-                2 -> Color(0xFFECEFF3) // Silver Snow Cat
-                else -> Color(0xFFF9E5E0) // Peach Milk Cat
+                0 -> Color(0xFFFAF6F0) // Reference Siamese Cat (Cream Body + Seal Brown Points)
+                1 -> Color(0xFFFFF3E0) // Warm Latte Siamese
+                2 -> Color(0xFFF2ECE4) // Lilac Point Siamese
+                else -> Color(0xFFFDF7F2) // Chocolate Point Siamese
             }
             PetSpecies.GECKO -> when (index % 4) {
-                0 -> Color(0xFFD2A679) // Reference Harlequin Crested Gecko (Tan / Espresso / Cream)
-                1 -> Color(0xFFE6C068) // Dalmation Banana Gold Gecko
-                2 -> Color(0xFFD9885B) // Red Flame Crested Gecko
-                else -> Color(0xFF9AC29E) // Mossy Mint Gecko
+                0 -> Color(0xFFF5E6C8) // Reference Harlequin Crested Gecko (Cream + Brown Wavy Stripes)
+                1 -> Color(0xFFF7E09E) // Banana Harlequin Gecko
+                2 -> Color(0xFFF2D2B6) // Peach Flame Gecko
+                else -> Color(0xFFDCEAD8) // Mossy Harlequin Gecko
             }
         }
     }
