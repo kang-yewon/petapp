@@ -24,8 +24,10 @@ import com.claypet.app.model.*
 import com.claypet.app.ui.components.ClayPet3DCanvas
 
 /**
- * Pure Pet Customizer Screen ([삭제 3] 스캔 기능 비활성화, 그냥 기존 동물 커스텀하는 방식으로. 커스텀 창으로 변경)
- * Clean, minimal layout ([수정 1] 앱 UI 복잡하지 않고 심플하게 구성)
+ * Pure Pet Customizer Screen:
+ * - [도마뱀]: 귀·꼬리 모양 설정 숨김, 오드아이 설정 숨김, 특기 모션 1·2 버튼을 하나의 '특기 모션' 버튼으로 통합!
+ * - [강아지/고양이]: 귀·꼬리 모양, 무늬 점(0~3개), 오드아이, 특기 모션 1(고양이 그루밍 / 강아지 냄새맡기) 및 특기 모션 2(야옹 / 짖기) 모두 즉시 반영!
+ * - 이동 활발함 설정: '빠름', '중간', '느림' 3단계로 변경!
  */
 @Composable
 fun ScanCustomizerScreen(
@@ -33,8 +35,7 @@ fun ScanCustomizerScreen(
     customization: PetCustomization,
     onSelectSpecies: (PetSpecies) -> Unit
 ) {
-    var turntableAngle by remember { mutableFloatStateOf(0f) }
-    var previewPoseIndex by remember { mutableIntStateOf(0) } // 0: 앉기, 1: 걷기, 2: 그루밍/뒤돌아보기, 3: 짖기/야옹/낼름
+    var previewPoseIndex by remember(activeSpecies) { mutableIntStateOf(0) }
 
     Column(
         modifier = Modifier
@@ -74,7 +75,7 @@ fun ScanCustomizerScreen(
             }
         }
 
-        // 3D Turntable Preview Stage (Bigger 155.dp pet preview)
+        // 3D Preview Stage
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -109,23 +110,30 @@ fun ScanCustomizerScreen(
                         customization = customization,
                         modifier = Modifier.size(152.dp),
                         isWalking = previewPoseIndex == 1,
-                        turntableAngleDeg = turntableAngle,
-                        idleActionVariant = when (previewPoseIndex) {
-                            2 -> 1
-                            3 -> 2
+                        idleActionVariant = when {
+                            activeSpecies == PetSpecies.GECKO && previewPoseIndex == 2 -> 1
+                            previewPoseIndex == 2 -> 1 // Cat Grooming / Dog Sniffing
+                            previewPoseIndex == 3 -> 2 // Cat Meow / Dog Bark
                             else -> 0
                         }
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Pose Preview Selector Pills (앉기 / 걷기 / 그루밍·돌아보기 / 짖기·야옹·혀낼름)
+                // Pose Preview Selector Pills:
+                // Gecko has 3 buttons ("기본 자세", "걷는 모습", "특기 모션") while Dog & Cat have 4 buttons!
+                val poseLabels = if (activeSpecies == PetSpecies.GECKO) {
+                    listOf("기본 자세", "걷는 모습", "특기 모션")
+                } else {
+                    listOf("기본 자세", "걷는 모습", "특기 모션 1", "특기 모션 2")
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("기본 자세", "걷는 모습", "특기 모션 1", "특기 모션 2").forEachIndexed { idx, label ->
+                    poseLabels.forEachIndexed { idx, label ->
                         val selected = previewPoseIndex == idx
                         Box(
                             modifier = Modifier
@@ -133,12 +141,12 @@ fun ScanCustomizerScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (selected) Color(0xFF2B221C) else Color(0xFFF3EEE6))
                                 .clickable { previewPoseIndex = idx }
-                                .padding(vertical = 7.dp),
+                                .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selected) Color.White else Color(0xFF6E6257)
                             )
@@ -148,7 +156,7 @@ fun ScanCustomizerScreen(
             }
         }
 
-        // Clean Customization Options Card
+        // Customization Options Card
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -160,75 +168,77 @@ fun ScanCustomizerScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. 귀 & 꼬리 모양
-                Text(
-                    text = "귀 · 꼬리 모양",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF332B25)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    EarShape.entries.forEach { ear ->
-                        val selected = customization.earShape == ear
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) Color(0xFF2B221C) else Color(0xFFF4EFE7))
-                                .clickable {
-                                    PetRepository.updateCustomization(activeSpecies) {
-                                        it.copy(earShape = ear)
+                // 1. 귀 & 꼬리 모양 (도마뱀에서는 숨김!)
+                if (activeSpecies != PetSpecies.GECKO) {
+                    Text(
+                        text = "귀 · 꼬리 모양",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF332B25)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EarShape.entries.forEach { ear ->
+                            val selected = customization.earShape == ear
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) Color(0xFF2B221C) else Color(0xFFF4EFE7))
+                                    .clickable {
+                                        PetRepository.updateCustomization(activeSpecies) {
+                                            it.copy(earShape = ear)
+                                        }
                                     }
-                                }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = ear.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.White else Color(0xFF5D5146)
-                            )
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = ear.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else Color(0xFF5D5146)
+                                )
+                            }
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TailShape.entries.forEach { tail ->
-                        val selected = customization.tailShape == tail
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) Color(0xFF2B221C) else Color(0xFFF4EFE7))
-                                .clickable {
-                                    PetRepository.updateCustomization(activeSpecies) {
-                                        it.copy(tailShape = tail)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TailShape.entries.forEach { tail ->
+                            val selected = customization.tailShape == tail
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) Color(0xFF2B221C) else Color(0xFFF4EFE7))
+                                    .clickable {
+                                        PetRepository.updateCustomization(activeSpecies) {
+                                            it.copy(tailShape = tail)
+                                        }
                                     }
-                                }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = tail.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.White else Color(0xFF5D5146)
-                            )
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tail.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else Color(0xFF5D5146)
+                                )
+                            }
                         }
                     }
+
+                    HorizontalDivider(color = Color(0xFFF0E9DF))
                 }
 
-                HorizontalDivider(color = Color(0xFFF0E9DF))
-
-                // 2. 색상 · 무늬 · 오드아이
+                // 2. 색상 · 무늬 (+ 강아지/고양이만 오드아이 표시, 도마뱀은 오드아이 숨김!)
                 Text(
-                    text = "색상 · 무늬 · 오드아이",
+                    text = if (activeSpecies == PetSpecies.GECKO) "색상 · 무늬 점" else "색상 · 무늬 점 · 오드아이",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF332B25)
@@ -281,35 +291,37 @@ fun ScanCustomizerScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "오드아이 (양쪽 눈 색상 다르게)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF423830)
-                    )
-                    Switch(
-                        checked = customization.isOddEye,
-                        onCheckedChange = { checked ->
-                            PetRepository.updateCustomization(activeSpecies) {
-                                it.copy(
-                                    isOddEye = checked,
-                                    rightEyeColorHex = if (checked) 0xFF336B8E else 0xFF1F1B1A
-                                )
+                if (activeSpecies != PetSpecies.GECKO) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "오드아이 (양쪽 눈 색상 다르게)",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF423830)
+                        )
+                        Switch(
+                            checked = customization.isOddEye,
+                            onCheckedChange = { checked ->
+                                PetRepository.updateCustomization(activeSpecies) {
+                                    it.copy(
+                                        isOddEye = checked,
+                                        rightEyeColorHex = if (checked) 0xFF2376C7 else 0xFF1F1B1A
+                                    )
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = Color(0xFFF0E9DF))
 
-                // 3. 성격
+                // 3. 이동 속도 설정 ('빠름' / '중간' / '느림')
                 Text(
-                    text = "성격 (이동 활발함 설정)",
+                    text = "이동 속도 설정",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF332B25)

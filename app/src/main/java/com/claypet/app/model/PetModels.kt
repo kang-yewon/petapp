@@ -34,14 +34,11 @@ enum class PetPersonality(
     val speedMultiplier: Float,
     val toyCarryChance: Float
 ) {
-    ACTIVE("활발함", 1.45f, 0.15f),
-    CALM("얌전함", 0.75f, 0.10f),
-    CURIOUS("호기심", 1.15f, 0.13f)
+    ACTIVE("빠름", 1.50f, 0.15f),
+    CURIOUS("중간", 1.10f, 0.13f),
+    CALM("느림", 0.72f, 0.10f)
 }
 
-/**
- * Room tone and atmosphere presets (#6: 방의 전체적 톤과 분위기도 설정할 수 있도록)
- */
 enum class RoomAtmosphere(
     val korTitle: String,
     val leftWallColor: Color,
@@ -98,9 +95,6 @@ enum class RoomAtmosphere(
     )
 }
 
-/**
- * Room decoration categories (#5: 한 아이템을 카테고리처럼 만들고 하위 항목 선택하는 방식)
- */
 enum class DecorCategory(val korTitle: String) {
     REST("휴식처"),
     FRAME("액자"),
@@ -127,7 +121,7 @@ enum class DecorVariant(
     DOG_FURN_FOUNTAIN("dog_furn_fountain", PetSpecies.DOG, DecorCategory.FURNITURE, "세라믹 급수기"),
     DOG_FURN_RUG("dog_furn_rug", PetSpecies.DOG, DecorCategory.FURNITURE, "파스텔 원형 러그"),
 
-    DOG_TOY_BONE("dog_toy_bone", PetSpecies.DOG, DecorCategory.TOY, "수제 개껌 & 테니스공"),
+    DOG_TOY_BONE("dog_toy_bone", PetSpecies.DOG, DecorCategory.TOY, "개껌"),
     DOG_TOY_ROPE("dog_toy_rope", PetSpecies.DOG, DecorCategory.TOY, "매듭 터그 로프"),
     DOG_TOY_DUCK("dog_toy_duck", PetSpecies.DOG, DecorCategory.TOY, "삑삑이 오리 인형"),
 
@@ -145,24 +139,26 @@ enum class DecorVariant(
     CAT_FURN_BOWL("cat_furn_bowl", PetSpecies.CAT, DecorCategory.FURNITURE, "도자기 높이 식기"),
 
     CAT_TOY_YARN("cat_toy_yarn", PetSpecies.CAT, DecorCategory.TOY, "파스텔 털실 뭉치"),
-    CAT_TOY_FEATHER("cat_toy_feather", PetSpecies.CAT, DecorCategory.TOY, "깃털 낚싯대 & 쥐돌이"),
+    CAT_TOY_FEATHER("cat_toy_feather", PetSpecies.CAT, DecorCategory.TOY, "깃털 낚싯대"),
     CAT_TOY_TRACK("cat_toy_track", PetSpecies.CAT, DecorCategory.TOY, "원목 공 트랙 장난감"),
 
     // 3. GECKO ROOM VARIANTS
-    GECKO_REST_STONE("gecko_rest_stone", PetSpecies.GECKO, DecorCategory.REST, "온열 일광욕 바위"),
-    GECKO_REST_SLATE("gecko_rest_slate", PetSpecies.GECKO, DecorCategory.REST, "자연 적층 슬레이트"),
-    GECKO_REST_MOSS("gecko_rest_moss", PetSpecies.GECKO, DecorCategory.REST, "촉촉 이끼 쿠션석"),
+    // Swapped per user request: Terracotta & Coconut Shell moved to REST (휴식처),
+    // and original 3 stones (Stone, Slate, Moss) moved to FURNITURE (가구)
+    GECKO_REST_CAVE("gecko_rest_cave", PetSpecies.GECKO, DecorCategory.REST, "테라코타 동굴 은신처"),
+    GECKO_REST_COCONUT("gecko_rest_coconut", PetSpecies.GECKO, DecorCategory.REST, "코코넛 쉘 은신처"),
 
     GECKO_FRAME_LEAF("gecko_frame_leaf", PetSpecies.GECKO, DecorCategory.FRAME, "보태니컬 몬스테라 액자"),
     GECKO_FRAME_DESERT("gecko_frame_desert", PetSpecies.GECKO, DecorCategory.FRAME, "사막 오아시스 풍경 액자"),
     GECKO_FRAME_GECKO("gecko_frame_gecko", PetSpecies.GECKO, DecorCategory.FRAME, "게코 아트 포스터 액자"),
 
+    GECKO_FURN_STONE("gecko_furn_stone", PetSpecies.GECKO, DecorCategory.FURNITURE, "온열 일광욕 바위"),
+    GECKO_FURN_SLATE("gecko_furn_slate", PetSpecies.GECKO, DecorCategory.FURNITURE, "자연 적층 슬레이트"),
+    GECKO_FURN_MOSS("gecko_furn_moss", PetSpecies.GECKO, DecorCategory.FURNITURE, "촉촉 이끼 쿠션석"),
     GECKO_FURN_BRANCH("gecko_furn_branch", PetSpecies.GECKO, DecorCategory.FURNITURE, "자연 유목 등반 가지"),
-    GECKO_FURN_CAVE("gecko_furn_cave", PetSpecies.GECKO, DecorCategory.FURNITURE, "테라코타 동굴 은신처"),
-    GECKO_FURN_COCONUT("gecko_furn_coconut", PetSpecies.GECKO, DecorCategory.FURNITURE, "코코넛 쉘 은신처"),
 
-    GECKO_TOY_SUCCULENT("gecko_toy_succulent", PetSpecies.GECKO, DecorCategory.TOY, "다육식물 화분 & 조약돌"),
-    GECKO_TOY_FERN("gecko_toy_fern", PetSpecies.GECKO, DecorCategory.TOY, "열대 양치식물 & 통나무"),
+    GECKO_TOY_SUCCULENT("gecko_toy_succulent", PetSpecies.GECKO, DecorCategory.TOY, "다육식물"),
+    GECKO_TOY_FERN("gecko_toy_fern", PetSpecies.GECKO, DecorCategory.TOY, "열대 양치식물"),
     GECKO_TOY_DISH("gecko_toy_dish", PetSpecies.GECKO, DecorCategory.TOY, "나뭇잎 워터 접시")
 }
 
@@ -171,13 +167,12 @@ data class PetCustomization(
     val earShape: EarShape,
     val tailShape: TailShape,
     val accentColorIndex: Int,
-    val spotPatternCount: Int,
+    val spotPatternCount: Int, // 0..3 spots
     val isOddEye: Boolean,
     val leftEyeColorHex: Long,
     val rightEyeColorHex: Long,
     val personality: PetPersonality,
     val roomAtmosphere: RoomAtmosphere,
-    // Map of DecorCategory -> selected DecorVariant.id (null if hidden/none)
     val selectedDecorByCategory: Map<DecorCategory, String?>
 )
 
@@ -193,26 +188,26 @@ data class AppOverlayState(
 )
 
 object PetRepository {
-    private const val PREF_NAME = "clay_pet_prefs_v2"
+    private const val PREF_NAME = "clay_pet_prefs_v3"
     private lateinit var prefs: SharedPreferences
 
     private val defaultCustomizations = mapOf(
         PetSpecies.DOG to PetCustomization(
             species = PetSpecies.DOG,
             earShape = EarShape.FLOPPY,
-            tailShape = TailShape.STUBBY,
+            tailShape = TailShape.LONG,
             accentColorIndex = 0,
-            spotPatternCount = 1,
+            spotPatternCount = 0,
             isOddEye = false,
-            leftEyeColorHex = 0xFF1F1B1A,
-            rightEyeColorHex = 0xFF1F1B1A,
+            leftEyeColorHex = 0xFF1A130E,
+            rightEyeColorHex = 0xFF2B78C5,
             personality = PetPersonality.ACTIVE,
             roomAtmosphere = RoomAtmosphere.COZY_WOOD,
             selectedDecorByCategory = mapOf(
                 DecorCategory.REST to DecorVariant.DOG_REST_DONUT.id,
                 DecorCategory.FRAME to DecorVariant.DOG_FRAME_BONE.id,
                 DecorCategory.FURNITURE to DecorVariant.DOG_FURN_BOWL.id,
-                DecorCategory.TOY to DecorVariant.DOG_TOY_BONE.id
+                DecorCategory.TOY to DecorVariant.DOG_TOY_DUCK.id
             )
         ),
         PetSpecies.CAT to PetCustomization(
@@ -220,17 +215,17 @@ object PetRepository {
             earShape = EarShape.POINTED,
             tailShape = TailShape.LONG,
             accentColorIndex = 0,
-            spotPatternCount = 3,
+            spotPatternCount = 0,
             isOddEye = false,
-            leftEyeColorHex = 0xFF1F1B1A,
-            rightEyeColorHex = 0xFF3B6E8C,
-            personality = PetPersonality.CALM,
+            leftEyeColorHex = 0xFF251812,
+            rightEyeColorHex = 0xFF2B78C5,
+            personality = PetPersonality.CURIOUS,
             roomAtmosphere = RoomAtmosphere.PASTEL_PEACH,
             selectedDecorByCategory = mapOf(
                 DecorCategory.REST to DecorVariant.CAT_REST_PEACH.id,
                 DecorCategory.FRAME to DecorVariant.CAT_FRAME_PAW.id,
                 DecorCategory.FURNITURE to DecorVariant.CAT_FURN_TOWER.id,
-                DecorCategory.TOY to DecorVariant.CAT_TOY_YARN.id
+                DecorCategory.TOY to DecorVariant.CAT_TOY_FEATHER.id
             )
         ),
         PetSpecies.GECKO to PetCustomization(
@@ -238,16 +233,16 @@ object PetRepository {
             earShape = EarShape.FOLDED,
             tailShape = TailShape.PLUMP_GECKO,
             accentColorIndex = 0,
-            spotPatternCount = 3,
+            spotPatternCount = 0, // Default 0 spots on Gecko!
             isOddEye = false,
             leftEyeColorHex = 0xFF1A1716,
             rightEyeColorHex = 0xFF1A1716,
             personality = PetPersonality.CURIOUS,
             roomAtmosphere = RoomAtmosphere.SUNSET_TERRACOTTA,
             selectedDecorByCategory = mapOf(
-                DecorCategory.REST to DecorVariant.GECKO_REST_STONE.id,
+                DecorCategory.REST to DecorVariant.GECKO_REST_CAVE.id,
                 DecorCategory.FRAME to DecorVariant.GECKO_FRAME_LEAF.id,
-                DecorCategory.FURNITURE to DecorVariant.GECKO_FURN_BRANCH.id,
+                DecorCategory.FURNITURE to DecorVariant.GECKO_FURN_STONE.id,
                 DecorCategory.TOY to DecorVariant.GECKO_TOY_SUCCULENT.id
             )
         )
@@ -323,7 +318,7 @@ object PetRepository {
                 else -> Color(0xFFFDF7F2) // Chocolate Point Siamese
             }
             PetSpecies.GECKO -> when (index % 4) {
-                0 -> Color(0xFFF5E6C8) // Reference Harlequin Crested Gecko (Cream + Brown Wavy Stripes)
+                0 -> Color(0xFFF5E6C8) // Reference Harlequin Crested Gecko
                 1 -> Color(0xFFF7E09E) // Banana Harlequin Gecko
                 2 -> Color(0xFFF2D2B6) // Peach Flame Gecko
                 else -> Color(0xFFDCEAD8) // Mossy Harlequin Gecko

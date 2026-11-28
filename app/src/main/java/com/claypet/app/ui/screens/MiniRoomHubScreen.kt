@@ -88,7 +88,7 @@ fun MiniRoomHubScreen(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = if (zoomScale > 1.05f) "🔍 ${(zoomScale * 100).toInt()}% (탭하여 원래대로)" else "🔍 미니 룸 확대 (두 손가락 확대/탭)",
+                    text = if (zoomScale > 1.05f) "🔍 미니 룸 확대 버튼 (${(zoomScale * 100).toInt()}%)" else "🔍 미니 룸 확대 버튼",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF423830)
@@ -253,7 +253,7 @@ fun MiniRoomHubScreen(
                         val isChosen = activeVariantId == variant.id
                         Column(
                             modifier = Modifier
-                                .width(114.dp)
+                                .widthIn(min = 124.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(if (isChosen) Color(0xFFFFF7DC) else Color(0xFFF7F4EE))
                                 .border(
@@ -268,7 +268,7 @@ fun MiniRoomHubScreen(
                                         variantId = variant.id
                                     )
                                 }
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                                .padding(vertical = 10.dp, horizontal = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {

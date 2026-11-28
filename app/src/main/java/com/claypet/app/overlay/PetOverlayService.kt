@@ -62,6 +62,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
     @Volatile
     private var isBeingDraggedByUser = false
     private val facingDirectionState = mutableFloatStateOf(1f)
+    private val geckoHeadingDegState = mutableFloatStateOf(0f)
     private val isActivelyWalkingState = mutableStateOf(true)
     private val idleActionVariantState = mutableIntStateOf(0)
 
@@ -122,6 +123,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 OverlayPetWidget(
                     isWalking = isActivelyWalkingState.value,
                     facingDirection = facingDirectionState.floatValue,
+                    geckoHeadingDeg = geckoHeadingDegState.floatValue,
                     idleActionVariant = idleActionVariantState.intValue,
                     onDragStateChange = { dragging ->
                         isBeingDraggedByUser = dragging
@@ -260,6 +262,9 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
                             if (kotlin.math.abs(velX) > 0.35f) {
                                 facingDirectionState.floatValue = if (velX >= 0f) 1f else -1f
                             }
+                            if (kotlin.math.abs(velY) > 0.35f) {
+                                geckoHeadingDegState.floatValue = if (velY > 0f) 180f else 0f
+                            }
 
                             posX = (posX + velX).coerceIn(0f, maxW.toFloat())
                             posY = (posY + velY).coerceIn(minY.toFloat(), maxH.toFloat())
@@ -333,6 +338,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
 private fun OverlayPetWidget(
     isWalking: Boolean,
     facingDirection: Float,
+    geckoHeadingDeg: Float,
     idleActionVariant: Int,
     onDragStateChange: (Boolean) -> Unit,
     onMoveBy: (Float, Float) -> Unit,
@@ -396,7 +402,8 @@ private fun OverlayPetWidget(
             isGhostMode = overlayState.isGhostMode,
             carriedToyName = overlayState.currentCarriedToyName,
             facingDirection = facingDirection,
-            idleActionVariant = idleActionVariant
+            idleActionVariant = idleActionVariant,
+            geckoHeadingDeg = geckoHeadingDeg
         )
     }
 }
