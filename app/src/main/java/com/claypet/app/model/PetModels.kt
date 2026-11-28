@@ -219,9 +219,9 @@ object PetRepository {
             species = PetSpecies.CAT,
             earShape = EarShape.POINTED,
             tailShape = TailShape.LONG,
-            accentColorIndex = 1,
-            spotPatternCount = 2,
-            isOddEye = true,
+            accentColorIndex = 0,
+            spotPatternCount = 3,
+            isOddEye = false,
             leftEyeColorHex = 0xFF1F1B1A,
             rightEyeColorHex = 0xFF3B6E8C,
             personality = PetPersonality.CALM,
@@ -311,22 +311,22 @@ object PetRepository {
     fun accentPaletteFor(species: PetSpecies, index: Int): Color {
         return when (species) {
             PetSpecies.DOG -> when (index % 4) {
-                0 -> Color(0xFFF3C33E) // Warm Mustard Yellow
-                1 -> Color(0xFFD99B66) // Caramel Golden
-                2 -> Color(0xFF8C939A) // Silver Husky Gray
-                else -> Color(0xFFE59A8E) // Rose Cream
+                0 -> Color(0xFFF6CFA0) // Reference Warm Peach-Apricot Tan Puppy
+                1 -> Color(0xFFE8B478) // Honey Biscuit Gold
+                2 -> Color(0xFFF7E7CE) // Creamy Milk Tea
+                else -> Color(0xFFD9A384) // Cinnamon Cocoa
             }
             PetSpecies.CAT -> when (index % 4) {
-                0 -> Color(0xFFF3B386) // Pastel Apricot Calico
-                1 -> Color(0xFFE89D62) // Cheese Tabby Orange
-                2 -> Color(0xFF8C969E) // Russian Blue Gray
-                else -> Color(0xFFD5B895) // Siamese Latte
+                0 -> Color(0xFFFFF8E8) // Reference Warm Cream-Ivory Cat with Tan Stripes
+                1 -> Color(0xFFFCE4C4) // Butter Cheese Cream
+                2 -> Color(0xFFECEFF3) // Silver Snow Cat
+                else -> Color(0xFFF9E5E0) // Peach Milk Cat
             }
             PetSpecies.GECKO -> when (index % 4) {
-                0 -> Color(0xFFF6D973) // Butter Pastel Yellow
-                1 -> Color(0xFFEFA87A) // Terracotta Tangerine
-                2 -> Color(0xFF9AD1A6) // Emerald Moss Mint
-                else -> Color(0xFFDCC3E8) // Lavender Gecko
+                0 -> Color(0xFFD2A679) // Reference Harlequin Crested Gecko (Tan / Espresso / Cream)
+                1 -> Color(0xFFE6C068) // Dalmation Banana Gold Gecko
+                2 -> Color(0xFFD9885B) // Red Flame Crested Gecko
+                else -> Color(0xFF9AC29E) // Mossy Mint Gecko
             }
         }
     }
