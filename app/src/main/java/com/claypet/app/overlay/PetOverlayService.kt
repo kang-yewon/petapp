@@ -71,7 +71,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
         get() = savedStateRegistryController.savedStateRegistry
 
     private lateinit var windowManager: WindowManager
-    private lateinit var layoutParams: WindowManager.LayoutParams
+    private lateinit var windowParams: WindowManager.LayoutParams
     private var composeView: ComposeView? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -123,7 +123,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
 
-        layoutParams = WindowManager.LayoutParams(
+        windowParams = WindowManager.LayoutParams(
             boxPx,
             boxPx,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -145,11 +145,11 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
             setContent {
                 OverlayPetWidget(
                     onMoveBy = { dx, dy ->
-                        val maxW = (resources.displayMetrics.widthPixels - layoutParams.width).coerceAtLeast(0)
-                        val maxH = (resources.displayMetrics.heightPixels - layoutParams.height).coerceAtLeast(0)
-                        layoutParams.x = (layoutParams.x + dx.roundToInt()).coerceIn(0, maxW)
-                        layoutParams.y = (layoutParams.y + dy.roundToInt()).coerceIn(48, maxH)
-                        runCatching { windowManager.updateViewLayout(this, layoutParams) }
+                        val maxW = (resources.displayMetrics.widthPixels - windowParams.width).coerceAtLeast(0)
+                        val maxH = (resources.displayMetrics.heightPixels - windowParams.height).coerceAtLeast(0)
+                        windowParams.x = (windowParams.x + dx.roundToInt()).coerceIn(0, maxW)
+                        windowParams.y = (windowParams.y + dy.roundToInt()).coerceIn(48, maxH)
+                        runCatching { windowManager.updateViewLayout(this, windowParams) }
                     },
                     onActivateGhostMode = {
                         activateGhostPassThroughMode()
@@ -160,7 +160,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
 
         composeView = view
         runCatching {
-            windowManager.addView(view, layoutParams)
+            windowManager.addView(view, windowParams)
             val activeSpecies = PetRepository.overlayState.value.activeSpecies
             val rolledToy = PetRepository.rollOccasionalToyCarry(activeSpecies)
             PetRepository.updateOverlayState {
@@ -178,8 +178,8 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
      */
     private fun activateGhostPassThroughMode() {
         val view = composeView ?: return
-        layoutParams.flags = layoutParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        runCatching { windowManager.updateViewLayout(view, layoutParams) }
+        windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        runCatching { windowManager.updateViewLayout(view, windowParams) }
 
         serviceScope.launch {
             for (sec in 30 downTo 1) {
@@ -188,8 +188,8 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
                 }
                 delay(1000L)
             }
-            layoutParams.flags = layoutParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            runCatching { windowManager.updateViewLayout(view, layoutParams) }
+            windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            runCatching { windowManager.updateViewLayout(view, windowParams) }
             PetRepository.updateOverlayState {
                 it.copy(isGhostMode = false, ghostModeRemainingSec = 0)
             }
@@ -207,8 +207,8 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
                     val config = PetRepository.customizations.value[state.activeSpecies]
                     val screenW = resources.displayMetrics.widthPixels
                     val screenH = resources.displayMetrics.heightPixels
-                    val maxW = (screenW - layoutParams.width).coerceAtLeast(0)
-                    val maxH = (screenH - layoutParams.height).coerceAtLeast(0)
+                    val maxW = (screenW - windowParams.width).coerceAtLeast(0)
+                    val maxH = (screenH - windowParams.height).coerceAtLeast(0)
 
                     // Check real Android AudioManager music playback state
                     val realMusicActive = audioManager?.isMusicActive == true
@@ -220,15 +220,15 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
                         // 1. Smart Keyboard Avoidance: Perch neatly on top of the keyboard toolbar edge (~54% screen height)
                         state.isKeyboardAvoidanceSimulated -> {
                             val targetKeyboardTopY = (screenH * 0.50f).roundToInt()
-                            layoutParams.y += ((targetKeyboardTopY - layoutParams.y) * 0.25f).roundToInt()
+                            windowParams.y += ((targetKeyboardTopY - windowParams.y) * 0.25f).roundToInt()
                         }
 
                         // 2. USB-C Charging Port Thermal Basking: move down near bottom charging port center
                         state.isChargingDetected -> {
-                            val targetChargeX = (screenW * 0.5f - layoutParams.width / 2f).roundToInt()
+                            val targetChargeX = (screenW * 0.5f - windowParams.width / 2f).roundToInt()
                             val targetChargeY = (maxH - (28 * resources.displayMetrics.density)).roundToInt().coerceAtLeast(60)
-                            layoutParams.x += ((targetChargeX - layoutParams.x) * 0.18f).roundToInt()
-                            layoutParams.y += ((targetChargeY - layoutParams.y) * 0.18f).roundToInt()
+                            windowParams.x += ((targetChargeX - windowParams.x) * 0.18f).roundToInt()
+                            windowParams.y += ((targetChargeY - windowParams.y) * 0.18f).roundToInt()
                         }
 
                         // 3. Species-specific autonomous screen roaming
@@ -238,23 +238,23 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner, SensorEve
 
                             if (state.activeSpecies == PetSpecies.GECKO) {
                                 // Gecko crawls in S-curve vertically along the narrow left/right screen bezel edge!
-                                val snapRightEdge = if (layoutParams.x > screenW / 2) maxW else 0
-                                layoutParams.x += ((snapRightEdge - layoutParams.x) * 0.25f).roundToInt()
-                                layoutParams.y = (layoutParams.y + (dirY * 4.5f * speed).roundToInt()).coerceIn(80, maxH - 40)
-                                if (layoutParams.y >= maxH - 45 || layoutParams.y <= 85) {
+                                val snapRightEdge = if (windowParams.x > screenW / 2) maxW else 0
+                                windowParams.x += ((snapRightEdge - windowParams.x) * 0.25f).roundToInt()
+                                windowParams.y = (windowParams.y + (dirY * 4.5f * speed).roundToInt()).coerceIn(80, maxH - 40)
+                                if (windowParams.y >= maxH - 45 || windowParams.y <= 85) {
                                     dirY = -dirY
                                 }
                             } else {
                                 // Dog & Cat roam near the bottom dock or between app icons without blocking center
-                                layoutParams.x = (layoutParams.x + (dirX * 3.8f * speed).roundToInt()).coerceIn(16, maxW - 16)
-                                if (layoutParams.x >= maxW - 20 || layoutParams.x <= 20) {
+                                windowParams.x = (windowParams.x + (dirX * 3.8f * speed).roundToInt()).coerceIn(16, maxW - 16)
+                                if (windowParams.x >= maxW - 20 || windowParams.x <= 20) {
                                     dirX = -dirX
                                 }
                             }
                         }
                     }
 
-                    runCatching { windowManager.updateViewLayout(view, layoutParams) }
+                    runCatching { windowManager.updateViewLayout(view, windowParams) }
                 }
                 delay(48L)
             }
