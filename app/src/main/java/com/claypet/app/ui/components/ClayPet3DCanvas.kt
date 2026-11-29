@@ -109,55 +109,96 @@ fun ClayPet3DCanvas(
         )
 
         val turnShiftX = sin(Math.toRadians(turntableAngleDeg.toDouble())).toFloat() * 5f * u
+        val musicSwayAngle = if (isMusicSwaying) sin(phase * 2f) * 9f else 0f
+        val musicBounceY = if (isMusicSwaying) -abs(sin(phase * 2f)) * 4.5f * u else 0f
 
-        when (customization.species) {
-            PetSpecies.DOG -> drawGoldenPuppySheetModel(
-                cx = cx + turnShiftX,
-                cy = cy,
-                u = u,
-                customization = customization,
-                furColor = baseColor,
-                phase = phase,
-                isWalking = isWalking,
-                isBlinking = isBlinking,
-                isTappedReaction = isTappedReaction,
-                isScruffDragged = isScruffDragged,
-                facingDirection = facingDirection,
-                idleActionVariant = idleActionVariant,
-                alphaMul = alphaMul
+        // Warm thermal basking glow underneath pet when charging basking is active!
+        if (isChargingBasking) {
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0x99FF9E44).copy(alpha = 0.65f * alphaMul),
+                        Color(0x44FF7043).copy(alpha = 0.30f * alphaMul),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy + 8f * u),
+                    radius = 44f * u
+                ),
+                topLeft = Offset(cx - 42f * u, cy - 28f * u),
+                size = Size(84f * u, 72f * u)
             )
+        }
 
-            PetSpecies.CAT -> drawSiameseCatSheetModel(
-                cx = cx + turnShiftX,
-                cy = cy,
-                u = u,
-                customization = customization,
-                furColor = baseColor,
-                phase = phase,
-                isWalking = isWalking,
-                isBlinking = isBlinking,
-                isTappedReaction = isTappedReaction,
-                isScruffDragged = isScruffDragged,
-                facingDirection = facingDirection,
-                idleActionVariant = idleActionVariant,
-                alphaMul = alphaMul
-            )
+        withTransform({
+            rotate(degrees = musicSwayAngle, pivot = Offset(cx, cy + 20f * u))
+        }) {
+            when (customization.species) {
+                PetSpecies.DOG -> drawGoldenPuppySheetModel(
+                    cx = cx + turnShiftX,
+                    cy = cy + musicBounceY,
+                    u = u,
+                    customization = customization,
+                    furColor = baseColor,
+                    phase = phase,
+                    isWalking = isWalking,
+                    isBlinking = isBlinking,
+                    isTappedReaction = isTappedReaction,
+                    isScruffDragged = isScruffDragged,
+                    facingDirection = facingDirection,
+                    idleActionVariant = idleActionVariant,
+                    alphaMul = alphaMul
+                )
 
-            PetSpecies.GECKO -> drawTopDownGeckoSheetModel(
-                cx = cx + turnShiftX,
-                cy = cy,
-                u = u,
-                customization = customization,
-                creamBase = baseColor,
-                phase = phase,
-                isWalking = isWalking,
-                isBlinking = isBlinking,
-                isTappedReaction = isTappedReaction,
-                isScruffDragged = isScruffDragged,
-                idleActionVariant = idleActionVariant,
-                geckoHeadingDeg = geckoHeadingDeg,
-                alphaMul = alphaMul
-            )
+                PetSpecies.CAT -> drawSiameseCatSheetModel(
+                    cx = cx + turnShiftX,
+                    cy = cy + musicBounceY,
+                    u = u,
+                    customization = customization,
+                    furColor = baseColor,
+                    phase = phase,
+                    isWalking = isWalking,
+                    isBlinking = isBlinking,
+                    isTappedReaction = isTappedReaction,
+                    isScruffDragged = isScruffDragged,
+                    facingDirection = facingDirection,
+                    idleActionVariant = idleActionVariant,
+                    alphaMul = alphaMul
+                )
+
+                PetSpecies.GECKO -> drawTopDownGeckoSheetModel(
+                    cx = cx + turnShiftX,
+                    cy = cy + musicBounceY,
+                    u = u,
+                    customization = customization,
+                    creamBase = baseColor,
+                    phase = phase,
+                    isWalking = isWalking,
+                    isBlinking = isBlinking,
+                    isTappedReaction = isTappedReaction,
+                    isScruffDragged = isScruffDragged,
+                    isChargingBasking = isChargingBasking,
+                    idleActionVariant = idleActionVariant,
+                    geckoHeadingDeg = geckoHeadingDeg,
+                    alphaMul = alphaMul
+                )
+            }
+
+            // Occasional Mini-Room Toy carried out onto the screen (30% chance!)
+            if (carriedToyName != null) {
+                drawCarriedMiniRoomToy(
+                    species = customization.species,
+                    cx = cx + turnShiftX,
+                    cy = cy + musicBounceY,
+                    u = u,
+                    phase = phase,
+                    alphaMul = alphaMul
+                )
+            }
+        }
+
+        // Floating Musical Notes when music is playing!
+        if (isMusicSwaying) {
+            drawFloatingMusicNotes(cx, cy, u, phase, alphaMul)
         }
 
         // Action particles for sleeping (4), eating (5), drinking (6), or tapped hearts
@@ -248,6 +289,90 @@ private fun DrawScope.drawDrinkingWaterDrops(cx: Float, cy: Float, u: Float, pha
     val mouthY = cy + 14f * u
     drawCircle(color = Color(0xFF4DD0E1).copy(alpha = alphaMul), radius = 2.6f * u, center = Offset(mouthX + dir * 7f * u, mouthY - splash))
     drawCircle(color = Color(0xFF80DEEA).copy(alpha = alphaMul), radius = 2.0f * u, center = Offset(mouthX + dir * 12f * u, mouthY + 2f * u - splash * 0.7f))
+}
+
+private fun DrawScope.drawFloatingMusicNotes(cx: Float, cy: Float, u: Float, phase: Float, alphaMul: Float) {
+    val noteInk = Color(0xFF26160C).copy(alpha = alphaMul)
+    val noteFill1 = Color(0xFFFF8B7B).copy(alpha = alphaMul)
+    val noteFill2 = Color(0xFFFFCA28).copy(alpha = alphaMul)
+    val bob1 = sin(phase * 2f) * 5f * u
+    val bob2 = cos(phase * 2f) * 5f * u
+
+    // Left Eighth Note (♪)
+    val n1x = cx - 30f * u
+    val n1y = cy - 22f * u + bob1
+    drawCircle(color = noteFill1, radius = 3.8f * u, center = Offset(n1x, n1y))
+    drawCircle(color = noteInk, radius = 3.8f * u, center = Offset(n1x, n1y), style = Stroke(width = 2.0f * u))
+    drawLine(color = noteInk, start = Offset(n1x + 3.2f * u, n1y), end = Offset(n1x + 3.2f * u, n1y - 12f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+    drawLine(color = noteInk, start = Offset(n1x + 3.2f * u, n1y - 12f * u), end = Offset(n1x + 9.5f * u, n1y - 9f * u), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
+
+    // Right Beamed Note (♫)
+    val n2x = cx + 28f * u
+    val n2y = cy - 26f * u + bob2
+    drawCircle(color = noteFill2, radius = 3.5f * u, center = Offset(n2x, n2y))
+    drawCircle(color = noteInk, radius = 3.5f * u, center = Offset(n2x, n2y), style = Stroke(width = 2.0f * u))
+    drawCircle(color = noteFill2, radius = 3.5f * u, center = Offset(n2x + 9f * u, n2y - 2f * u))
+    drawCircle(color = noteInk, radius = 3.5f * u, center = Offset(n2x + 9f * u, n2y - 2f * u), style = Stroke(width = 2.0f * u))
+    drawLine(color = noteInk, start = Offset(n2x + 3f * u, n2y), end = Offset(n2x + 3f * u, n2y - 11f * u), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
+    drawLine(color = noteInk, start = Offset(n2x + 12f * u, n2y - 2f * u), end = Offset(n2x + 12f * u, n2y - 13f * u), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
+    drawLine(color = noteInk, start = Offset(n2x + 3f * u, n2y - 11f * u), end = Offset(n2x + 12f * u, n2y - 13f * u), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawCarriedMiniRoomToy(
+    species: PetSpecies,
+    cx: Float,
+    cy: Float,
+    u: Float,
+    phase: Float,
+    alphaMul: Float
+) {
+    val ink = Color(0xFF26160C).copy(alpha = alphaMul)
+    val stroke = Stroke(width = 2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val bob = sin(phase * 2f) * 2.5f * u
+
+    when (species) {
+        PetSpecies.DOG -> {
+            // Cute Chew Bone & Yellow Squeaky Duck/Ball right beside puppy's front paws
+            val bx = cx + 22f * u
+            val by = cy + 32f * u + bob * 0.4f
+            drawCircle(color = Color(0xFFFFE5B4).copy(alpha = alphaMul), radius = 3.2f * u, center = Offset(bx - 6f * u, by - 2f * u))
+            drawCircle(color = Color(0xFFFFE5B4).copy(alpha = alphaMul), radius = 3.2f * u, center = Offset(bx - 6f * u, by + 2f * u))
+            drawCircle(color = Color(0xFFFFE5B4).copy(alpha = alphaMul), radius = 3.2f * u, center = Offset(bx + 6f * u, by - 2f * u))
+            drawCircle(color = Color(0xFFFFE5B4).copy(alpha = alphaMul), radius = 3.2f * u, center = Offset(bx + 6f * u, by + 2f * u))
+            drawRoundRect(
+                color = Color(0xFFFFE5B4).copy(alpha = alphaMul),
+                topLeft = Offset(bx - 6.5f * u, by - 2.6f * u),
+                size = Size(13f * u, 5.2f * u),
+                cornerRadius = CornerRadius(2.5f * u, 2.5f * u)
+            )
+            drawRoundRect(
+                color = ink,
+                topLeft = Offset(bx - 8.5f * u, by - 4.2f * u),
+                size = Size(17f * u, 8.4f * u),
+                cornerRadius = CornerRadius(4f * u, 4f * u),
+                style = stroke
+            )
+        }
+        PetSpecies.CAT -> {
+            // Pastel Pink Wound Yarn Ball rolling beside cat's front paws
+            val yx = cx - 22f * u + bob
+            val yy = cy + 33f * u
+            drawCircle(color = Color(0xFFFF8B7B).copy(alpha = alphaMul), radius = 7.2f * u, center = Offset(yx, yy))
+            drawArc(
+                color = ink, startAngle = 20f, sweepAngle = 140f, useCenter = false,
+                topLeft = Offset(yx - 4.5f * u, yy - 4.5f * u), size = Size(9f * u, 9f * u),
+                style = Stroke(width = 1.6f * u, cap = StrokeCap.Round)
+            )
+            drawCircle(color = ink, radius = 7.2f * u, center = Offset(yx, yy), style = stroke)
+        }
+        PetSpecies.GECKO -> {
+            // Mini Green Succulent Rosette Leaf & Smooth Pebble beside Gecko
+            val lx = cx + 24f * u
+            val ly = cy + 20f * u
+            drawOval(color = Color(0xFF81C784).copy(alpha = alphaMul), topLeft = Offset(lx - 7f * u, ly - 4.5f * u), size = Size(14f * u, 9f * u))
+            drawOval(color = ink, topLeft = Offset(lx - 7f * u, ly - 4.5f * u), size = Size(14f * u, 9f * u), style = stroke)
+        }
+    }
 }
 
 /**
@@ -1154,6 +1279,7 @@ private fun DrawScope.drawTopDownGeckoSheetModel(
     isBlinking: Boolean,
     isTappedReaction: Boolean,
     isScruffDragged: Boolean,
+    isChargingBasking: Boolean,
     idleActionVariant: Int,
     geckoHeadingDeg: Float,
     alphaMul: Float
@@ -1167,61 +1293,65 @@ private fun DrawScope.drawTopDownGeckoSheetModel(
     val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
     val isLickingPose = isTappedReaction || idleActionVariant == 2 || idleActionVariant == 1 || idleActionVariant == 6
-    val sWave = sin(phase * (if (isWalking) 3f else 1.2f)) * (if (isWalking) 3.5f * u else 1.2f * u)
-    val gait = if (isWalking) sin(phase * 3f) * 4.5f * u else 0f
+    val sWave = if (isChargingBasking) 0f else sin(phase * (if (isWalking) 3f else 1.2f)) * (if (isWalking) 3.5f * u else 1.2f * u)
+    val gait = if (isWalking && !isChargingBasking) sin(phase * 3f) * 4.5f * u else 0f
+    // When charging basking, Gecko splays out its belly flat and wide (1.14x width) to soak up the warmth!
+    val bellyFlatScaleX = if (isChargingBasking) 1.14f else 1.0f
+    val limbSplayOut = if (isChargingBasking) 4.0f * u else 0f
 
     withTransform({
         rotate(degrees = geckoHeadingDeg, pivot = Offset(cx, cy))
+        scale(scaleX = bellyFlatScaleX, scaleY = 1f, pivot = Offset(cx, cy))
     }) {
-        // 1. 4 Splayed Gecko Limbs
+        // 1. 4 Splayed Gecko Limbs (splayed even wider flat when basking on charging port!)
         drawTopDownGeckoLimb(
             shoulder = Offset(cx - 11f * u, cy - 12f * u),
-            elbow = Offset(cx - 21f * u, cy - 14f * u - gait),
-            hand = Offset(cx - 24f * u, cy - 22f * u - gait),
+            elbow = Offset(cx - 21f * u - limbSplayOut, cy - 14f * u - gait),
+            hand = Offset(cx - 24f * u - limbSplayOut, cy - 22f * u - gait),
             cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
             baseAngleDeg = -125f, u = u
         )
         drawTopDownGeckoLimb(
             shoulder = Offset(cx + 11f * u, cy - 10f * u),
-            elbow = Offset(cx + 20f * u, cy - 8f * u + gait),
-            hand = Offset(cx + 25f * u, cy - 12f * u + gait),
+            elbow = Offset(cx + 20f * u + limbSplayOut, cy - 8f * u + gait),
+            hand = Offset(cx + 25f * u + limbSplayOut, cy - 12f * u + gait),
             cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
             baseAngleDeg = -20f, u = u
         )
         drawTopDownGeckoLimb(
             shoulder = Offset(cx - 10f * u, cy + 9f * u),
-            elbow = Offset(cx - 20f * u, cy + 5f * u + gait),
-            hand = Offset(cx - 25f * u, cy + 12f * u + gait),
+            elbow = Offset(cx - 20f * u - limbSplayOut, cy + 5f * u + gait),
+            hand = Offset(cx - 25f * u - limbSplayOut, cy + 12f * u + gait),
             cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
             baseAngleDeg = 155f, u = u
         )
         drawTopDownGeckoLimb(
             shoulder = Offset(cx + 10f * u, cy + 10f * u),
-            elbow = Offset(cx + 20f * u, cy + 8f * u - gait),
-            hand = Offset(cx + 24f * u, cy + 16f * u - gait),
+            elbow = Offset(cx + 20f * u + limbSplayOut, cy + 8f * u - gait),
+            hand = Offset(cx + 24f * u + limbSplayOut, cy + 16f * u - gait),
             cream = cream, brown = patternBrown, outline = outline, stroke = stroke,
             baseAngleDeg = 45f, u = u
         )
 
-        if (isWalking) {
+        if (isWalking && !isChargingBasking) {
             drawMotionDoubleArc(center = Offset(cx - 34f * u, cy - 22f * u - gait), u = u, color = outline)
             drawMotionDoubleArc(center = Offset(cx + 34f * u, cy + 15f * u - gait), u = u, color = outline, flipRight = true)
         }
 
-        // 2. Bulging Ice-Blue Lateral Eyes with Vertical Slit Pupils
+        // 2. Bulging Ice-Blue Lateral Eyes with Vertical Slit Pupils (closed peacefully when basking on charging port!)
         val leftEyeCenter = Offset(cx - 11.5f * u, cy - 29f * u)
         val rightEyeCenter = Offset(cx + 11.5f * u, cy - 29f * u)
 
         rotate(degrees = -22f, pivot = leftEyeCenter) {
             drawOval(color = iceBlueEye, topLeft = Offset(leftEyeCenter.x - 3.2f * u, leftEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u))
-            if (!isBlinking && idleActionVariant != 4) {
+            if (!isBlinking && idleActionVariant != 4 && !isChargingBasking) {
                 drawOval(color = outline, topLeft = Offset(leftEyeCenter.x - 1.0f * u, leftEyeCenter.y - 3.2f * u), size = Size(2.0f * u, 6.4f * u))
             }
             drawOval(color = outline, topLeft = Offset(leftEyeCenter.x - 3.2f * u, leftEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u), style = stroke)
         }
         rotate(degrees = 22f, pivot = rightEyeCenter) {
             drawOval(color = iceBlueEye, topLeft = Offset(rightEyeCenter.x - 3.2f * u, rightEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u))
-            if (!isBlinking && idleActionVariant != 4) {
+            if (!isBlinking && idleActionVariant != 4 && !isChargingBasking) {
                 drawOval(color = outline, topLeft = Offset(rightEyeCenter.x - 1.0f * u, rightEyeCenter.y - 3.2f * u), size = Size(2.0f * u, 6.4f * u))
             }
             drawOval(color = outline, topLeft = Offset(rightEyeCenter.x - 3.2f * u, rightEyeCenter.y - 4.8f * u), size = Size(6.4f * u, 9.6f * u), style = stroke)

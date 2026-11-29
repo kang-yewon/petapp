@@ -34,9 +34,9 @@ enum class PetPersonality(
     val speedMultiplier: Float,
     val toyCarryChance: Float
 ) {
-    ACTIVE("빠름", 1.50f, 0.15f),
-    CURIOUS("중간", 1.10f, 0.13f),
-    CALM("느림", 0.72f, 0.10f)
+    ACTIVE("빠름", 1.50f, 0.30f),
+    CURIOUS("중간", 1.10f, 0.30f),
+    CALM("느림", 0.72f, 0.30f)
 }
 
 enum class RoomAtmosphere(
@@ -296,11 +296,16 @@ object PetRepository {
 
     fun rollOccasionalToyCarry(species: PetSpecies, forceCarry: Boolean = false): String? {
         val config = _customizations.value[species] ?: return null
-        val chance = config.personality.toyCarryChance
+        val chance = 0.30f // 30% probability per user request
         val roll = kotlin.random.Random.nextFloat()
         if (!forceCarry && roll > chance) return null
-        val selectedToyId = config.selectedDecorByCategory[DecorCategory.TOY] ?: return null
+        val selectedToyId = config.selectedDecorByCategory[DecorCategory.TOY]
         return DecorVariant.entries.find { it.id == selectedToyId }?.korTitle
+            ?: when (species) {
+                PetSpecies.DOG -> "개껌"
+                PetSpecies.CAT -> "파스텔 털실 뭉치"
+                PetSpecies.GECKO -> "다육식물"
+            }
     }
 
     fun accentPaletteFor(species: PetSpecies, index: Int): Color {

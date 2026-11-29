@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.BatteryManager
 import android.os.Build
 import android.view.Gravity
@@ -42,9 +43,18 @@ import kotlin.random.Random
 
 /**
  * Android System Screen Overlay Service (`minipet`):
- * - Uses organic curved velocity steering with chained waypoints, variable walking speed,
- *   and randomized natural poses (walking left/right, sitting, grooming paw, sniffing up, barking/meowing/licking)
- *   so the pet NEVER moves in a robotic stop-start pattern!
+ * Fixed per user request:
+ * 1. Charging Basking Reaction:
+ *    - Detects real USB-C / wireless charging (`BatteryManager.BATTERY_STATUS_CHARGING`, `BATTERY_STATUS_FULL`, or `EXTRA_PLUGGED != 0`).
+ *    - When charging, Gecko (and Dog/Cat) walks down to the bottom center USB-C charging port area (`screenW * 0.5`, `maxH`)
+ *      and flattens out its belly to bask in the warm thermal glow!
+ * 2. Music Playback Reaction:
+ *    - Detects active audio via both `AudioManager.isMusicActive` and `AudioManager.activePlaybackConfigurations` (plus AudioPlaybackCallback)
+ *      so any music/media app immediately triggers the pet's rhythm sway and floating musical notes (`♪ ♫`) both while walking and resting!
+ * 3. Cat Grooming on Home Screen:
+ *    - Cat frequently performs its paw-licking Grooming animation (`idleActionVariant == 1`) on the home screen (over 65% of rest stops, plus a longer 2.4s~4.2s grooming duration so it is clearly seen!).
+ * 4. Toy Carry Probability:
+ *    - 30% chance to carry its favorite Mini-Room toy onto the home screen (`rollOccasionalToyCarry`).
  */
 class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
@@ -65,18 +75,47 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private val geckoHeadingDegState = mutableFloatStateOf(0f)
     private val isActivelyWalkingState = mutableStateOf(true)
     private val idleActionVariantState = mutableIntStateOf(0)
+    private val isAtChargingPortBaskingState = mutableStateOf(false)
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent == null) return
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL ||
+                    plugged != 0
+
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 85)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
             val pct = ((level * 100f) / scale).roundToInt()
 
             PetRepository.updateOverlayState { state ->
-                state.copy(batteryPct = pct)
+                state.copy(
+                    isChargingDetected = isCharging,
+                    batteryPct = pct
+                )
             }
         }
+    }
+
+    private val playbackCallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+                val active = isDevicePlayingMusic(configs)
+                PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = active) }
+            }
+        }
+    } else null
+
+    private fun isDevicePlayingMusic(configs: List<AudioPlaybackConfiguration>? = null): Boolean {
+        val am = audioManager ?: return false
+        if (am.isMusicActive) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val list = configs ?: runCatching { am.activePlaybackConfigurations }.getOrNull()
+            if (!list.isNullOrEmpty()) return true
+        }
+        return false
     }
 
     override fun onCreate() {
@@ -88,7 +127,14 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         startForeground(NOTIFICATION_ID, createNotification())
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+
+        // Read initial sticky battery broadcast immediately so charging is detected right away
+        val stickyBattery = registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        stickyBattery?.let { batteryReceiver.onReceive(this, it) }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
+            audioManager?.registerAudioPlaybackCallback(playbackCallback, null)
+        }
 
         setupOverlayWindow()
         startOrganicRoamingLoop()
@@ -96,7 +142,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun setupOverlayWindow() {
         val density = resources.displayMetrics.density
-        val boxPx = (122 * density).roundToInt()
+        val boxPx = (124 * density).roundToInt()
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
 
@@ -125,6 +171,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     facingDirection = facingDirectionState.floatValue,
                     geckoHeadingDeg = geckoHeadingDegState.floatValue,
                     idleActionVariant = idleActionVariantState.intValue,
+                    isAtChargingPortBasking = isAtChargingPortBaskingState.value,
                     onDragStateChange = { dragging ->
                         isBeingDraggedByUser = dragging
                     },
@@ -176,12 +223,6 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
     }
 
-    /**
-     * Organic, Non-Repetitive Home Screen Roaming AI:
-     * - Smoothly curves through chains of 2~6 waypoints without stopping at every point
-     * - Modulates walking speed naturally (gentle strolls vs energetic trots)
-     * - When pausing, picks varied natural durations (0.4s quick look around ~ 2.7s paw groom) and varied poses
-     */
     private fun startOrganicRoamingLoop() {
         serviceScope.launch {
             val density = resources.displayMetrics.density
@@ -189,9 +230,9 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
             var posY = windowParams.y.toFloat()
             var velX = 2.2f * density
             var velY = 1.4f * density
-            var targetX = posX + 220f
-            var targetY = posY - 160f
-            var chainedWaypointsLeft = Random.nextInt(3, 6)
+            var targetX = posX + 180f
+            var targetY = posY - 120f
+            var chainedWaypointsLeft = Random.nextInt(1, 3) // Short chains so idle actions like Cat Grooming appear frequently!
             var speedWave = 1.0f
             var targetSpeedWave = 1.15f
             var wanderDrift = 0f
@@ -204,10 +245,11 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     val screenW = resources.displayMetrics.widthPixels
                     val screenH = resources.displayMetrics.heightPixels
                     val maxW = (screenW - windowParams.width).coerceAtLeast(100)
-                    val maxH = (screenH - windowParams.height - (32 * density).roundToInt()).coerceAtLeast(150)
+                    val maxH = (screenH - windowParams.height - (20 * density).roundToInt()).coerceAtLeast(150)
                     val minY = (44 * density).roundToInt()
 
-                    val realMusicActive = audioManager?.isMusicActive == true
+                    // Detect real music playback from any app
+                    val realMusicActive = isDevicePlayingMusic()
                     if (realMusicActive != state.isMusicPlayingSimulated) {
                         PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = realMusicActive) }
                     }
@@ -216,10 +258,46 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         posX = windowParams.x.toFloat()
                         posY = windowParams.y.toFloat()
                         isActivelyWalkingState.value = false
+                        isAtChargingPortBaskingState.value = false
+                    } else if (state.isChargingDetected) {
+                        // CHARGING MODE: Move down to the bottom-center USB-C charging port area and lie flat on belly!
+                        val chargePortX = (screenW * 0.5f) - (windowParams.width * 0.5f)
+                        val chargePortY = maxH.toFloat()
+                        val dx = chargePortX - posX
+                        val dy = chargePortY - posY
+                        val dist = hypot(dx, dy)
+
+                        if (dist > 14f * density) {
+                            isActivelyWalkingState.value = true
+                            isAtChargingPortBaskingState.value = false
+                            val angle = atan2(dy, dx)
+                            val speed = 3.4f * density
+                            velX = cos(angle) * speed
+                            velY = sin(angle) * speed
+
+                            if (kotlin.math.abs(velX) > 0.35f) {
+                                facingDirectionState.floatValue = if (velX >= 0f) 1f else -1f
+                            }
+                            if (kotlin.math.abs(velY) > 0.35f) {
+                                geckoHeadingDegState.floatValue = if (velY > 0f) 180f else 0f
+                            }
+
+                            posX = (posX + velX).coerceIn(0f, maxW.toFloat())
+                            posY = (posY + velY).coerceIn(minY.toFloat(), maxH.toFloat())
+                            windowParams.x = posX.roundToInt()
+                            windowParams.y = posY.roundToInt()
+                            runCatching { windowManager.updateViewLayout(view, windowParams) }
+                        } else {
+                            // Arrived at bottom charging port: Gecko flattens out belly to bask, Dog/Cat curl up cozily!
+                            isActivelyWalkingState.value = false
+                            isAtChargingPortBaskingState.value = true
+                            idleActionVariantState.intValue = 4 // Cozy lying/basking pose
+                        }
                     } else {
+                        isAtChargingPortBaskingState.value = false
                         speedWave += (targetSpeedWave - speedWave) * 0.04f
                         if (Random.nextFloat() < 0.03f) {
-                            targetSpeedWave = Random.nextDouble(0.68, 1.38).toFloat()
+                            targetSpeedWave = Random.nextDouble(0.72, 1.32).toFloat()
                         }
 
                         val dx = targetX - posX
@@ -228,21 +306,34 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
                         if (dist < 28f * density) {
                             if (chainedWaypointsLeft > 0) {
-                                // Curve seamlessly toward the next destination without stopping!
                                 chainedWaypointsLeft--
                                 targetX = Random.nextInt(12, (maxW - 12).coerceAtLeast(20)).toFloat()
                                 targetY = Random.nextInt(minY, maxH.coerceAtLeast(minY + 10)).toFloat()
                             } else {
-                                // Natural non-repetitive break with randomized pose and duration
                                 isActivelyWalkingState.value = false
-                                idleActionVariantState.intValue = when (Random.nextInt(10)) {
-                                    in 0..3 -> 0 // Sit front
-                                    in 4..6 -> 1 // Groom paw / Look back
-                                    in 7..8 -> 3 // Sniff up
-                                    else -> 2    // Bark / Meow / Lick
+                                // Species-tailored home screen idle behavior:
+                                // For Cat, prioritize Grooming (`1`) 70% of the time so paw-licking grooming is reliably seen on the home screen!
+                                val roll = Random.nextInt(10)
+                                idleActionVariantState.intValue = when (state.activeSpecies) {
+                                    PetSpecies.CAT -> when (roll) {
+                                        in 0..6 -> 1 // 70% Cat Paw-Licking Grooming!
+                                        in 7..8 -> 0 // 20% Front Sitting
+                                        else -> 2    // 10% Meowing Up
+                                    }
+                                    PetSpecies.GECKO -> when (roll) {
+                                        in 0..5 -> 1 // 60% Pink Tongue Eyeball/Snout Lick
+                                        else -> 0
+                                    }
+                                    PetSpecies.DOG -> when (roll) {
+                                        in 0..3 -> 0 // Sit front
+                                        in 4..6 -> 3 // Sniff up
+                                        else -> 2    // Bark
+                                    }
                                 }
-                                delay(Random.nextLong(450L, 2500L))
-                                chainedWaypointsLeft = Random.nextInt(2, 6)
+
+                                // Stay in grooming/idle pose long enough (2.2s ~ 3.8s) for user to enjoy the animation
+                                delay(Random.nextLong(2200L, 3800L))
+                                chainedWaypointsLeft = Random.nextInt(1, 3)
                                 targetX = Random.nextInt(12, (maxW - 12).coerceAtLeast(20)).toFloat()
                                 targetY = Random.nextInt(minY, maxH.coerceAtLeast(minY + 10)).toFloat()
                                 isActivelyWalkingState.value = true
@@ -250,12 +341,11 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         } else {
                             isActivelyWalkingState.value = true
                             wanderDrift += Random.nextDouble(-0.12, 0.12).toFloat()
-                            val desiredAngle = atan2(dy, dx) + sin(wanderDrift) * 0.24f
-                            val maxSpeed = 3.1f * density * (config?.personality?.speedMultiplier ?: 1.1f) * speedWave
+                            val desiredAngle = atan2(dy, dx) + sin(wanderDrift) * 0.22f
+                            val maxSpeed = 3.0f * density * (config?.personality?.speedMultiplier ?: 1.1f) * speedWave
                             val desiredVx = cos(desiredAngle) * maxSpeed
                             val desiredVy = sin(desiredAngle) * maxSpeed
 
-                            // Smooth steering momentum
                             velX = velX * 0.85f + desiredVx * 0.15f
                             velY = velY * 0.85f + desiredVy * 0.15f
 
@@ -283,6 +373,9 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onDestroy() {
         serviceScope.cancel()
         runCatching { unregisterReceiver(batteryReceiver) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
+            runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
+        }
         composeView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
@@ -340,6 +433,7 @@ private fun OverlayPetWidget(
     facingDirection: Float,
     geckoHeadingDeg: Float,
     idleActionVariant: Int,
+    isAtChargingPortBasking: Boolean,
     onDragStateChange: (Boolean) -> Unit,
     onMoveBy: (Float, Float) -> Unit,
     onActivateGhostMode: () -> Unit
@@ -393,10 +487,10 @@ private fun OverlayPetWidget(
         ClayPet3DCanvas(
             customization = config,
             modifier = Modifier.size(110.dp),
-            isWalking = isWalking && !isScruffDragged,
+            isWalking = isWalking && !isScruffDragged && !isAtChargingPortBasking,
             isTappedReaction = isTappedReaction,
             isScruffDragged = isScruffDragged,
-            isChargingBasking = false,
+            isChargingBasking = isAtChargingPortBasking || overlayState.isChargingDetected,
             isMusicSwaying = overlayState.isMusicPlayingSimulated,
             isLowBatteryYawn = overlayState.batteryPct <= 15,
             isGhostMode = overlayState.isGhostMode,

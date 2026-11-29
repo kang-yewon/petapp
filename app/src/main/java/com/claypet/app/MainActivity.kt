@@ -1,7 +1,13 @@
 package com.claypet.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -27,9 +33,41 @@ import com.claypet.app.ui.screens.ScanCustomizerScreen
 
 class MainActivity : ComponentActivity() {
 
+    private var audioManager: AudioManager? = null
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL ||
+                    plugged != 0
+            PetRepository.updateOverlayState { it.copy(isChargingDetected = isCharging) }
+        }
+    }
+
+    private val playbackCallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+                val active = audioManager?.isMusicActive == true || !configs.isNullOrEmpty()
+                PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = active) }
+            }
+        }
+    } else null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PetRepository.init(this)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val sticky = registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        sticky?.let { batteryReceiver.onReceive(this, it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
+            audioManager?.registerAudioPlaybackCallback(playbackCallback, null)
+        }
+        val initialMusic = audioManager?.isMusicActive == true ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !audioManager?.activePlaybackConfigurations.isNullOrEmpty())
+        PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = initialMusic) }
 
         setContent {
             MaterialTheme(
@@ -85,6 +123,14 @@ class MainActivity : ComponentActivity() {
                 it.copy(screenPlayEnabled = false, isGhostMode = false, ghostModeRemainingSec = 0)
             }
         }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(batteryReceiver) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
+            runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
+        }
+        super.onDestroy()
     }
 }
 
