@@ -47,14 +47,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val playbackCallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        object : AudioManager.AudioPlaybackCallback() {
-            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
-                val active = audioManager?.isMusicActive == true || !configs.isNullOrEmpty()
-                PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = active) }
-            }
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            val active = audioManager?.isMusicActive == true || !configs.isNullOrEmpty()
+            PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = active) }
         }
-    } else null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,11 +60,9 @@ class MainActivity : ComponentActivity() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val sticky = registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         sticky?.let { batteryReceiver.onReceive(this, it) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
-            audioManager?.registerAudioPlaybackCallback(playbackCallback, null)
-        }
+        audioManager?.registerAudioPlaybackCallback(playbackCallback, null)
         val initialMusic = audioManager?.isMusicActive == true ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !audioManager?.activePlaybackConfigurations.isNullOrEmpty())
+                !audioManager?.activePlaybackConfigurations.isNullOrEmpty()
         PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = initialMusic) }
 
         setContent {
@@ -127,9 +123,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(batteryReceiver) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
-            runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
-        }
+        runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
         super.onDestroy()
     }
 }

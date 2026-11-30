@@ -99,22 +99,18 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
     }
 
-    private val playbackCallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        object : AudioManager.AudioPlaybackCallback() {
-            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
-                val active = isDevicePlayingMusic(configs)
-                PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = active) }
-            }
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            val active = isDevicePlayingMusic(configs)
+            PetRepository.updateOverlayState { it.copy(isMusicPlayingSimulated = active) }
         }
-    } else null
+    }
 
     private fun isDevicePlayingMusic(configs: List<AudioPlaybackConfiguration>? = null): Boolean {
         val am = audioManager ?: return false
         if (am.isMusicActive) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val list = configs ?: runCatching { am.activePlaybackConfigurations }.getOrNull()
-            if (!list.isNullOrEmpty()) return true
-        }
+        val list = configs ?: runCatching { am.activePlaybackConfigurations }.getOrNull()
+        if (!list.isNullOrEmpty()) return true
         return false
     }
 
@@ -132,9 +128,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
         val stickyBattery = registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         stickyBattery?.let { batteryReceiver.onReceive(this, it) }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
-            audioManager?.registerAudioPlaybackCallback(playbackCallback, null)
-        }
+        audioManager?.registerAudioPlaybackCallback(playbackCallback, null)
 
         setupOverlayWindow()
         startOrganicRoamingLoop()
@@ -373,9 +367,7 @@ class PetOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onDestroy() {
         serviceScope.cancel()
         runCatching { unregisterReceiver(batteryReceiver) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && playbackCallback != null) {
-            runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
-        }
+        runCatching { audioManager?.unregisterAudioPlaybackCallback(playbackCallback) }
         composeView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
